@@ -418,6 +418,7 @@ export class UI {
   // --- числа бегут к новому значению
 
   private setStats(s: Stats) {
+    this.syncAttachments();
     this.stat.forEach((e, k) => {
       if (e.goal === s[k]) return;
       const better = k === 'noise' ? s[k] < e.goal : s[k] > e.goal;
@@ -497,7 +498,7 @@ export class UI {
     const phone = innerWidth <= 720;
     if (this.collapsed || m === 'fire' || m === 'fpv') { this.app.rig.setInsets({ top: 20, bottom: 20, left: 0, right: 0 }); return; }
     const dock = this.dock.offsetHeight + (phone ? 0 : 16);
-    this.app.rig.setInsets({ top: phone ? 150 : 56, bottom: dock + (phone ? 130 : m === 'exploded' ? 44 : 0), left: 0, right: phone || innerWidth < 1080 ? 0 : 130 });
+    this.app.rig.setInsets({ top: phone ? 150 : 56, bottom: dock + (phone ? 130 : m === 'exploded' ? 44 : 0), left: phone || innerWidth < 1080 ? 0 : 70, right: phone || innerWidth < 1080 ? 0 : 236 });
     this.app.loop?.invalidate();
   }
 }

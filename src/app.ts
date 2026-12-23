@@ -4,7 +4,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { AudioEngine } from './audio/engine';
 import type { ShotKind } from './audio/synth';
 import { ATTACHMENTS, SLOTS, type Slot, type StockId } from './config/attachments';
-import { EXPLODED, FIRE, VIEWS, XRAY, type ViewId } from './config/cameras';
+import { BASE_SPAN, EXPLODED, FIRE, VIEWS, XRAY, type CameraPreset, type ViewId } from './config/cameras';
 import { FIRE_CFG, KICK } from './config/fire';
 import { SKINS, type SkinDef } from './config/skins';
 import { computeStats, type Stats } from './config/stats';
@@ -137,7 +137,7 @@ export class App {
     this.machine.on((n, p) => this.enter(n, p));
 
     // прогреваем все программы заранее, иначе первый выстрел и X-Ray дадут рывок
-    this.rig.go(VIEWS.overview, true);
+    this.rig.go(this.framed(VIEWS.overview), true);
     this.rig.update(0, false);
     w.xrayT = 0.5;
     w.update(0);
@@ -145,7 +145,10 @@ export class App {
     this.studio.setIgnition(10);
     this.target.group.visible = true;
     for (const m of w.mounted.values()) m.node.visible = true;
-    await r.compileAsync(this.studio.scene, this.rig.camera);
+    r.setRenderTarget(this.pipe.target); // ключ программы зависит от цели рендера
+    const compiled = r.compileAsync(this.studio.scene, this.rig.camera);
+    r.setRenderTarget(null);
+    await compiled;
     this.studio.renderReflection(r, this.rig.camera);
     this.pipe.render(this.studio.scene, this.rig.camera);
     this.fx.prime(false);
@@ -173,6 +176,7 @@ export class App {
     }
     this.quality.rest(150);
     this.loop.start();
+    if (!new URLSearchParams(location.search).has("nowarm")) setTimeout(() => void this.skins.warm(), instant ? 300 : 3500);
   }
 
   // --- состояние витрины
@@ -208,12 +212,12 @@ export class App {
   setAttachment(slot: Slot, id: string | null) {
     this.weapon.setAttachment(slot, id);
     this.studio.spot.shadow.needsUpdate = true;
-    if (slot === 'muzzle') void this.audio.prepare(this.kind);
+    if (slot === 'muzzle') { void this.audio.prepare(this.kind); this.reframe(); }
     this.on.stats?.(this.stats);
     this.save();
   }
 
-  setStock(id: StockId) { this.weapon.setStock(id); this.on.stats?.(this.stats); this.save(); }
+  setStock(id: StockId) { this.weapon.setStock(id); this.reframe(); this.on.stats?.(this.stats); this.save(); }
 
   setMuted(m: boolean) { this.audio.setMuted(m); }
   setCalm(on: boolean) { this.calm = on; this.fx.calm = on; if (this.fpv) this.fpv.calm = on; }
@@ -242,17 +246,31 @@ export class App {
     if (n === 'fire' || n === 'fpv') { this.audio.foley('selector'); void this.audio.prepare(this.kind); }
     else if (n !== 'studio' || p === 'exploded') this.audio.foley('servo');
     this.fx.dismiss = n !== 'fire' && n !== 'fpv';
-    if (n !== 'fpv') this.rig.go(n === 'exploded' ? EXPLODED : n === 'xray' ? XRAY : n === 'fire' ? FIRE : VIEWS.overview);
+    if (n !== 'fpv') this.rig.go(n === 'exploded' ? EXPLODED : n === 'xray' ? this.framed(XRAY) : n === 'fire' ? FIRE : this.framed(VIEWS.overview));
     this.view = n === 'studio' ? 'overview' : null;
     this.on.mode?.(n, p);
     this.loop.invalidate();
   }
 
+  /** Кадр подстраивается под длину сборки: с насадкой и длинным прикладом камера отходит и сдвигает центр. */
+  private framed(p: CameraPreset): CameraPreset {
+    const { back, front } = this.weapon.span();
+    const grow = Math.max(0, front - back - BASE_SPAN);
+    const shift = (front + back) / 2;
+    return { ...p, w: p.w + grow * 1.12, target: [p.target[0] + shift, p.target[1], p.target[2]] };
+  }
+
+  private reframe() {
+    const m = this.machine.mode;
+    if (m === 'studio' && this.view === 'overview') this.rig.reframe(this.framed(VIEWS.overview));
+    else if (m === 'xray') this.rig.reframe(this.framed(XRAY));
+  }
+
   setView(v: ViewId) {
     if (this.machine.mode === 'fire' || this.machine.mode === 'fpv') return;
-    if (this.machine.mode !== 'studio' && v === 'overview') { this.rig.go(this.machine.mode === 'exploded' ? EXPLODED : XRAY); return; }
+    if (this.machine.mode !== 'studio' && v === 'overview') { this.rig.go(this.machine.mode === 'exploded' ? EXPLODED : this.framed(XRAY)); return; }
     this.view = v;
-    this.rig.go(VIEWS[v]);
+    this.rig.go(v === 'overview' ? this.framed(VIEWS.overview) : VIEWS[v]);
     this.loop.invalidate();
   }
 

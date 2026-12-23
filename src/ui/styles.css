@@ -56,19 +56,19 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 .views button:hover { color: var(--text); }
 .views button[aria-pressed='true'] { color: var(--text); border-color: var(--accent); }
 
-.info { position: absolute; right: var(--gap); top: 72px; width: 232px; }
+.info { position: absolute; right: var(--gap); top: 70px; width: 212px; }
 .info h2 { margin: 0; font: 700 32px/.95 var(--cond); text-wrap: balance; }
-.info .rarity { margin: 6px 0 12px; display: flex; align-items: center; gap: 7px; color: var(--rare); font-weight: 500; }
+.info .rarity { margin: 5px 0 8px; display: flex; align-items: center; gap: 7px; color: var(--rare); font-weight: 500; }
 .info .rarity::before { content: ''; width: 8px; height: 8px; background: currentColor; transform: rotate(45deg); }
 .info h2, .info .rarity, .stat { text-shadow: 0 1px 8px rgba(0, 0, 0, .9), 0 0 2px rgba(0, 0, 0, .9); }
-.stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 3px 0 7px; position: relative; color: var(--dim); font-size: 13px; }
+.stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 2px 0 6px; position: relative; color: var(--dim); font-size: 13px; }
 .stat b { font: 600 21px/1 var(--cond); color: var(--text); font-variant-numeric: tabular-nums; }
 .stat b small { font: 400 12px/1 'Golos Text Variable', sans-serif; color: var(--dim); margin-left: 3px; }
 .stat i { position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; background: rgba(255, 255, 255, .13); }
 .stat i::after { content: ''; position: absolute; inset: 0; background: var(--text); transform-origin: left; transform: scaleX(var(--v, 0)); transition: transform .5s cubic-bezier(.2, .8, .2, 1), background .3s; }
 .stat.up i::after { background: #7fd18a; } .stat.down i::after { background: #e88472; }
 
-.dock { --tx: -50%; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(980px, calc(100vw - 2 * var(--gap))); border-radius: 16px; padding: 8px 12px 10px; }
+.dock { --tx: -50%; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(960px, calc(100vw - 2 * var(--gap))); border-radius: 16px; padding: 5px 12px 6px; }
 .dock .head { display: flex; align-items: center; gap: 18px; height: 34px; }
 .tabs { display: flex; gap: 14px; }
 .tabs button { height: 30px; color: var(--dim); font-weight: 500; border-bottom: 2px solid transparent; }
@@ -91,7 +91,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
     linear-gradient(90deg, #e9edf2 0%, #aab2bb 22%, #858a8f 42%, #8b6a4c 62%, #9a4c1d 80%, #51230d 100%);
 }
 
-.strip { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 5px 3px 3px; margin: 0 -3px; min-height: 66px; }
+.strip { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 5px 3px 4px; margin: 0 -3px; min-height: 63px; }
 .strip::-webkit-scrollbar { display: none; }
 .strip[hidden] { display: none; }
 .skin { flex: 0 0 72px; height: 54px; border-radius: 8px; position: relative; overflow: hidden; background: #22252a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform .16s; }

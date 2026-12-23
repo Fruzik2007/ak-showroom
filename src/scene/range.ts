@@ -79,6 +79,19 @@ function lampLit(m: MeshStandardMaterial) {
   return m;
 }
 
+/** Ящик с развёрткой в метрах, чтобы текстура не растягивалась на длинных досках. */
+const plank = (w: number, h: number, d: number) => {
+  const g = new BoxGeometry(w, h, d);
+  const uv = g.attributes.uv, n = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const X = Math.abs(n.getX(i)) > 0.5, Y = Math.abs(n.getY(i)) > 0.5;
+    const [a, b] = X ? [d, h] : Y ? [w, d] : [w, h];
+    const long = a >= b; // волокно вдоль длинной стороны
+    const u = uv.getX(i) * a / 0.9, v = uv.getY(i) * b / 0.9;
+    uv.setXY(i, long ? u : v, long ? v : u);
+  }
+  return g;
+};
 const at = (g: BufferGeometry, x: number, y: number, z: number, ry = 0, rz = 0) => { if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); g.translate(x, y, z); return g.index ? g.toNonIndexed() : g; };
 
 export interface TargetNode { d: number; z: number; y: number; group: Group; sway: number; swayV: number }
@@ -152,14 +165,14 @@ export class Range {
       this.solids.push(p);
       this.targets.push({ d: t.d, z: t.z, y, group: g, sway: 0, swayV: 0 });
       const top = y + board.h / 2 + 0.05;
-      for (const s of [-1, 1]) wood.push(at(new BoxGeometry(0.06, top + 0.1, 0.06), t.d + 0.07, (top + 0.1) / 2, t.z + s * (board.w / 2 + 0.07)));
-      wood.push(at(new BoxGeometry(0.06, 0.07, board.w + 0.34), t.d + 0.07, top + 0.02, t.z), at(new BoxGeometry(0.7, 0.06, 0.09), t.d + 0.07, 0.03, t.z - board.w / 2 - 0.07), at(new BoxGeometry(0.7, 0.06, 0.09), t.d + 0.07, 0.03, t.z + board.w / 2 + 0.07));
+      for (const s of [-1, 1]) wood.push(at(plank(0.06, top + 0.1, 0.06), t.d + 0.07, (top + 0.1) / 2, t.z + s * (board.w / 2 + 0.07)));
+      wood.push(at(plank(0.06, 0.07, board.w + 0.34), t.d + 0.07, top + 0.02, t.z), at(plank(0.7, 0.06, 0.09), t.d + 0.07, 0.03, t.z - board.w / 2 - 0.07), at(plank(0.7, 0.06, 0.09), t.d + 0.07, 0.03, t.z + board.w / 2 + 0.07));
     }
     // огневой рубеж: стол, доски, разделители
-    wood.push(at(new BoxGeometry(0.62, 0.05, HALL.z * 2 - 1.2), 1.15, 0.92, 0));
+    wood.push(at(plank(0.62, 0.05, HALL.z * 2 - 1.2), 1.15, 0.92, 0));
     for (let z = -4; z <= 4; z += 2) { steel.push(at(new BoxGeometry(0.05, 0.9, 0.05), 0.92, 0.45, z), at(new BoxGeometry(0.05, 0.9, 0.05), 1.38, 0.45, z)); }
-    for (const [x, z, r] of [[3.4, -4.1, 0.2], [4.6, 4.2, -0.3], [18, -4.3, 0.1], [31, 4.2, 0.4], [40, -4.2, 0.2]]) wood.push(at(new BoxGeometry(0.8, 0.7, 0.8), x, 0.35, z, r), at(new BoxGeometry(0.62, 0.5, 0.62), x + 0.06, 0.95, z + 0.03, r + 0.35));
-    const woodT = canvasTexture(256, 256, (c) => { c.fillStyle = '#7a5b3a'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 140; i++) { c.fillStyle = `rgba(${40 + Math.random() * 60},${26 + Math.random() * 36},14,${Math.random() * 0.35})`; c.fillRect(0, Math.random() * 256, 256, 1 + Math.random() * 3); } grain(c, 1500, 0.1); });
+    for (const [x, z, r] of [[3.4, -4.1, 0.2], [4.6, 4.2, -0.3], [18, -4.3, 0.1], [31, 4.2, 0.4], [40, -4.2, 0.2]]) wood.push(at(plank(0.8, 0.7, 0.8), x, 0.35, z, r), at(plank(0.62, 0.5, 0.62), x + 0.06, 0.95, z + 0.03, r + 0.35));
+    const woodT = canvasTexture(256, 256, (c) => { c.fillStyle = '#6a5139'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 140; i++) { c.fillStyle = `rgba(${36 + Math.random() * 40},${24 + Math.random() * 26},14,${Math.random() * 0.32})`; c.fillRect(0, Math.random() * 256, 256, 1 + Math.random() * 3); } grain(c, 1500, 0.1); });
     sc.add(new Mesh(mergeGeometries(steel), lampLit(new MeshStandardMaterial({ color: '#565c5e', roughness: 0.55, metalness: 0.4, envMapIntensity: 0.3 }))));
     sc.add(new Mesh(mergeGeometries(wood), lampLit(new MeshStandardMaterial({ map: woodT, roughness: 0.85, envMapIntensity: 0.25 }))));
     const tires: BufferGeometry[] = [];

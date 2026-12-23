@@ -4,7 +4,7 @@ import { approach } from '../core/state';
 import { FLOOR_Y } from '../scene/studio';
 import { Spring } from './Spring';
 
-export const PLATE_X = 1.36;
+export const PLATE_X = 1.2;
 
 function face() {
   const c = document.createElement('canvas');

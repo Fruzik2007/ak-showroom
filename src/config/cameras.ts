@@ -11,6 +11,9 @@ export const VIEWS: Record<ViewId, CameraPreset> = {
 };
 export const EXPLODED: CameraPreset = { theta: 0.30, phi: 0.16, target: [0.06, 0.10, 0], w: 1.56, h: 0.66 };
 export const XRAY: CameraPreset = { theta: 0.24, phi: 0.14, target: [0.0, -0.065, 0], w: 0.98, h: 0.38 };
-export const FIRE: CameraPreset = { theta: -0.40, phi: 0.17, target: [0.20, -0.05, 0], w: 1.42, h: 0.5 };
+export const FIRE: CameraPreset = { theta: -0.40, phi: 0.17, target: [0.33, -0.05, 0], w: 1.72, h: 0.5 };
+
+/** Длина винтовки без насадки и с деревянным прикладом, метры сцены: под неё подобраны ракурсы. */
+export const BASE_SPAN = 0.92;
 
 export const CAM = { fov: 26, near: 0.03, far: 60, minRadius: 0.24, maxRadius: 4.2, minPhi: -0.10, maxPhi: 1.35, idleDelay: 8, idleSpeed: 0.10, clearance: 0.10 };

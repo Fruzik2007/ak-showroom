@@ -20,9 +20,13 @@ export function createGlass(): GlassSet {
         gl_FragColor=vec4(c,a); }`,
   });
   const ocular = new ShaderMaterial({
-    side: DoubleSide, uniforms: { tScene: { value: null as Texture | null }, uInv: { value: new Matrix4() }, uOn: { value: 0 }, uC: { value: new Vector3(-0.085, 0.036, 0) }, uTan: { value: 0.05 }, uR: { value: 0.0152 } }, vertexShader: VERT,
+    side: DoubleSide, uniforms: { tScene: { value: null as Texture | null }, uInv: { value: new Matrix4() }, uOn: { value: 0 }, uC: { value: new Vector3(-0.085, 0.036, 0) }, uTan: { value: 0.05 }, uR: { value: 0.0152 } }, 
+    // край диска уходит под стенку трубки: за линзой видна чернота, а не ангар
+    vertexShader: /* glsl */ `
+varying vec3 vN,vW,vL; uniform vec3 uC;
+void main(){ vec3 p=position; vec2 q=p.zy-uC.zy; float l=length(q); if(l>.0148) p.zy=uC.zy+q/l*.0190; vL=p; vec4 w=modelMatrix*vec4(p,1.0); vW=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: /* glsl */ `varying vec3 vN,vW,vL; uniform sampler2D tScene; uniform mat4 uInv; uniform float uOn,uR; uniform vec3 uC;
-      void main(){ vec2 p=(vL.zy-uC.zy)/uR; float r=length(p); vec3 d=normalize(vW-cameraPosition); float f=pow(1.0-abs(dot(d,vN)),2.0);
+      void main(){ vec2 p=(vL.zy-uC.zy)/uR; float r=length(p); if(r>1.0){ gl_FragColor=vec4(vec3(.003),1.0); return; } vec3 d=normalize(vW-cameraPosition); float f=pow(1.0-abs(dot(d,vN)),2.0);
         vec3 eye=(uInv*vec4(cameraPosition,1.0)).xyz; vec2 off=(eye.zy-uC.zy)/uR; // смещение глаза даёт тень на краю, как в настоящей оптике
         vec3 dark=vec3(.004,.006,.008)+vec3(.16,.10,.26)*f*.25+vec3(.02,.05,.04)*smoothstep(.6,0.0,length(p-vec2(.25,.3)));
         vec2 uv=p*.5+.5; vec3 img=texture2D(tScene,uv).rgb; float e=smoothstep(1.0,.90,r)*smoothstep(1.02,.80,length(p+off*.55));

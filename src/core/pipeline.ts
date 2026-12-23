@@ -39,7 +39,7 @@ uniform sampler2D tAo,tDepth; uniform vec2 uTexel; uniform vec2 uNF; float lz(fl
 void main(){ float c=lz(textureLod(tDepth,vUv,0.0).r), s=0.0, w=0.0; for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){ vec2 uv=vUv+(vec2(x,y)+.5)*uTexel; float z=lz(textureLod(tDepth,uv,0.0).r); float k=exp(-abs(z-c)/(c*.012+1e-4)); s+=textureLod(tAo,uv,0.0).r*k; w+=k; } o=vec4(w>1e-3?s/w:textureLod(tAo,vUv,0.0).r,0,0,1); }`;
 const DOWN = /* glsl */ `
 uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uThr;
-vec3 g(vec2 d){ vec3 c=min(textureLod(tSrc,vUv+d*uTexel,0.0).rgb,vec3(40.0)); if(uThr>0.0){ float l=max(c.r,max(c.g,c.b)); float s=clamp(l-uThr+.35,0.0,.7); s=s*s/1.4; c*=max(s,l-uThr)/max(l,1e-4); c/=1.0+max(c.r,max(c.g,c.b))*.06; } return c; }
+vec3 g(vec2 d){ vec3 c=textureLod(tSrc,vUv+d*uTexel,0.0).rgb; if(!(c.r+c.g+c.b<1e6)) c=vec3(0.0); c=min(c,vec3(40.0)); if(uThr>0.0){ float l=max(c.r,max(c.g,c.b)); float s=clamp(l-uThr+.35,0.0,.7); s=s*s/1.4; c*=max(s,l-uThr)/max(l,1e-4); c/=1.0+max(c.r,max(c.g,c.b))*.06; } return c; }
 void main(){ vec3 c=g(vec2(0))*4.0+g(vec2(-1,-1))+g(vec2(1,-1))+g(vec2(-1,1))+g(vec2(1,1)); o=vec4(c/8.0,1.0); }`;
 const UP = /* glsl */ `
 uniform sampler2D tSrc,tAdd; uniform vec2 uTexel; uniform float uMix;
@@ -48,7 +48,7 @@ const COMPOSE = /* glsl */ `
 uniform sampler2D tCol,tAo,tBloom; uniform float uAo,uBloom,uVig,uFade,uAsp,uSeed,uFlash;
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
-  vec3 c=textureLod(tCol,vUv,0.0).rgb; float l=dot(c,vec3(.3,.6,.1)); float ao=mix(1.0,textureLod(tAo,vUv,0.0).r,uAo*(1.0-smoothstep(.9,2.5,l))); c*=ao; c+=textureLod(tBloom,vUv,0.0).rgb*uBloom;
+  vec3 c=textureLod(tCol,vUv,0.0).rgb; if(!(c.r+c.g+c.b<1e6)) c=vec3(0.0); float l=dot(c,vec3(.3,.6,.1)); float ao=mix(1.0,textureLod(tAo,vUv,0.0).r,uAo*(1.0-smoothstep(.9,2.5,l))); c*=ao; c+=textureLod(tBloom,vUv,0.0).rgb*uBloom;
   vec2 q=(vUv-.5)*vec2(uAsp,1.0)/max(1.0,uAsp*.62); c*=mix(1.0,1.0-smoothstep(.35,1.05,length(q)),uVig); c+=uFlash; c*=uFade;
   float n=h(gl_FragCoord.xy+uSeed)+h(gl_FragCoord.xy+uSeed+71.7)-1.0; c+=n*(.0009+sqrt(max(l,0.0))*.0028); // дизеринг против полос на тёмном фоне
   o=vec4(max(c,0.0),1.0);
@@ -59,6 +59,7 @@ export interface FrameLook { ao: number; aoRadius: number; aoFar: number; bloom:
 export class Pipeline {
   readonly look: FrameLook = { ao: 0.9, aoRadius: 0.045, aoFar: 40, bloom: 0.16, threshold: 1.6, vignette: 0.32, fade: 1, flash: 0 };
   private scene!: WebGLRenderTarget;
+  get target() { return this.scene; }
   private ao!: WebGLRenderTarget;
   private aoB!: WebGLRenderTarget;
   private comp!: WebGLRenderTarget;

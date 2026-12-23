@@ -75,10 +75,11 @@ ${COMMON}
 layout(location=0) out vec4 o;
 vec2 dom(vec3 q, vec3 n){ vec3 a=abs(n); if(a.y>a.z&&a.y>a.x) return vec2(q.x,q.z+300.0); if(a.x>a.z) return vec2(q.z+600.0,q.y); return vec2(q.x,q.y)+900.0*step(n.z,0.0); }
 float scratches(vec2 p){
+  // четыре слоя вдоль ствола (так винтовку кладут и задевают) и два слоя коротких поперечных
   float o=1.0;
-  for(int L=0;L<7;L++){ float fl=float(L); vec2 sz=L<3?vec2(52.0,17.0):vec2(19.0,8.0); vec2 u=rot2(p,fl*1.17+.35)+fl*53.0; vec2 c=floor(u/sz), f=(fract(u/sz)-.5)*sz; vec3 h=h33(vec3(c,fl+2.0)), k=h33(vec3(c,fl+40.0));
-    if(h.x>.62) continue; f.y-=(h.y-.5)*sz.y*.5; f=rot2(f,(h.z-.5)*.24); f.y+=sin(f.x*.11+h.y*6.0)*.5; float len=sz.x*(.14+.30*k.x); float d=abs(f.y)+max(0.0,abs(f.x)-len)*2.0; float wd=(L<3?.30:.22)+.32*k.y*(1.0-abs(f.x)/len);
-    float m=1.0-smoothstep(wd*.6,wd+.28,d); o=min(o,mix(1.0,.16+.80*k.z,m)); }
+  for(int L=0;L<6;L++){ float fl=float(L); bool along=L<4; vec2 sz=L<2?vec2(74.0,11.0):along?vec2(27.0,5.5):vec2(17.0,12.0); float an=along?(fl-1.5)*.13+.05:1.0+fl*.45; vec2 u=rot2(p,an)+fl*53.0; vec2 c=floor(u/sz), f=(fract(u/sz)-.5)*sz; vec3 h=h33(vec3(c,fl+2.0)), k=h33(vec3(c,fl+40.0));
+    if(h.x>(along?.46:.24)) continue; f.y-=(h.y-.5)*sz.y*.6; f=rot2(f,(h.z-.5)*(along?.16:.5)); f.y+=sin(f.x*.07+h.y*6.0)*.9; float len=sz.x*(.10+.34*k.x*k.x); float t=clamp(abs(f.x)/len,0.0,1.0); float d=abs(f.y)+max(0.0,abs(f.x)-len)*1.5; float wd=.22*k.y*(1.0-t);
+    float m=(1.0-smoothstep(wd*.3,wd+.80,d))*(1.0-.55*t); o=min(o,mix(1.0,.22+.74*k.z,m)); }
   return o;
 }
 void main(){
@@ -102,10 +103,10 @@ export class SkinBaker {
   private shared: Record<string, IUniform>;
   wear!: WebGLRenderTarget;
 
-  constructor(private renderer: WebGLRenderer, private maps: BakedMaps, marks: Texture, black: Texture, size: number, private withMarks: boolean) {
+  constructor(private renderer: WebGLRenderer, private maps: BakedMaps, marks: Texture, black: Texture, noise: Texture, size: number, private withMarks: boolean) {
     this.size = size;
     this.black = black;
-    this.shared = { tPos: { value: null }, tNrm: { value: null }, tDelta: { value: maps.normal }, tMask: { value: maps.masks }, tId: { value: maps.id }, tMark: { value: marks } };
+    this.shared = { tPos: { value: null }, tNrm: { value: null }, tDelta: { value: maps.normal }, tMask: { value: maps.masks }, tId: { value: maps.id }, tMark: { value: marks }, tNoise: { value: noise } };
   }
 
   /** Карты позиций и нормалей в позе покоя плюс карта порядка износа. */
@@ -170,6 +171,22 @@ export class SkinBaker {
     return m;
   }
 
+  private ready = new Set<PatternId>();
+
+  /** Собирает программу узора в фоне. Вызывается заранее, чтобы первый выбор скина не ждал компилятор. */
+  async compile(p: PatternId) {
+    if (this.ready.has(p)) return;
+    const s = new Scene();
+    s.add(new Mesh((this.quad as unknown as { _mesh: Mesh })._mesh.geometry, this.material(p)));
+    // цвет выхода входит в ключ программы: без цели рендера собралась бы другая программа, а нужная компилировалась бы рывком
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.wear);
+    const done = this.renderer.compileAsync(s, new OrthographicCamera());
+    this.renderer.setRenderTarget(prev);
+    await done.catch(() => undefined);
+    this.ready.add(p);
+  }
+
   /** tick: ожидание следующего кадра. Без него скин считается за один проход (миниатюры, загрузка). */
   async bake(skin: SkinDef, tick?: () => Promise<void>, cancelled?: () => boolean): Promise<SkinSet | null> {
     const r = this.renderer;
@@ -178,11 +195,7 @@ export class SkinBaker {
     const graphics = skin.gfx ? await makeGraphics(skin.gfx) : null;
     if (cancelled?.()) { graphics?.dispose(); return null; }
     if (tick) {
-      this.quad.material = mat;
-      const q = new Mesh((this.quad as unknown as { _mesh: Mesh })._mesh.geometry, mat);
-      const s = new Scene();
-      s.add(q);
-      await r.compileAsync(s, new OrthographicCamera()).catch(() => undefined);
+      await this.compile(skin.pattern);
       if (cancelled?.()) { graphics?.dispose(); return null; }
     }
     const rt = new WebGLRenderTarget(this.size, this.size, { count: 3, type: UnsignedByteType, format: RGBAFormat, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, depthBuffer: false, anisotropy: 8 });

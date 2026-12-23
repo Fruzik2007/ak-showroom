@@ -158,6 +158,35 @@ PLANES = {
 
 # ---------------------------------------------------------------- деталь
 
+def is_simple(q):
+    """Контур без самопересечений и вывернутых рёбер. Проверяет результат inset на тонких местах."""
+    n = len(q)
+
+    def side(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    for i in range(n):
+        a, b = q[i], q[(i + 1) % n]
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue
+            c, d = q[j], q[(j + 1) % n]
+            if max(a[0], b[0]) < min(c[0], d[0]) or max(c[0], d[0]) < min(a[0], b[0]) or max(a[1], b[1]) < min(c[1], d[1]) or max(c[1], d[1]) < min(a[1], b[1]):
+                continue
+            if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+                return False
+    return True
+
+
+def flipped(p, q):
+    """Есть ли рёбра, которые после сдвига смотрят в обратную сторону."""
+    n = len(p)
+    for i in range(n):
+        j = (i + 1) % n
+        if (p[j][0] - p[i][0]) * (q[j][0] - q[i][0]) + (p[j][1] - p[i][1]) * (q[j][1] - q[i][1]) < -1e-9:
+            return True
+    return False
+
+
 class Part:
     def __init__(self, name, pivot=(0, 0, 0)):
         self.name = name
@@ -210,6 +239,12 @@ class Part:
             c0, c1 = c1, c0
         bevel = min(bevel, (c1 - c0) * 0.49)
         loops = [ccw(outline)] + [ccw(h) for h in holes]
+        # на тонких местах и малых скруглениях полная фаска выворачивает торец: берём наибольшую, при которой контур цел
+        want = bevel
+        while bevel > 0.06 and any(flipped(p, inset(p, s * bevel)) or not is_simple(inset(p, s * bevel)) for p, s in zip(loops, [1] + [-1] * len(holes))):
+            bevel *= 0.85
+        if bevel < want * 0.5:
+            print(f'[k] {self.name}: фаска {want:.2f} -> {bevel:.2f}')
         faces = []
         caps = {0: [], 1: []}
         for li, poly in enumerate(loops):

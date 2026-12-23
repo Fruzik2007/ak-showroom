@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
+import { Data3DTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
 
 /** Бесшовный шум для микрорельефа и неровностей износа. R мелкий, G облака, B зерно. */
 export function detailTexture(n = 512): DataTexture {
@@ -29,6 +29,27 @@ export function detailTexture(n = 512): DataTexture {
   t.generateMipmaps = true;
   t.anisotropy = 4;
   t.colorSpace = NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Решётка случайных чисел 64³ для узоров: значения в узлах, между ними видеокарта интерполирует сама. */
+export function latticeTexture(n = 64): Data3DTexture {
+  const d = new Uint8Array(n * n * n * 4);
+  const step = (a: number, b: number) => Math.imul((a >>> 8) ^ b, 1103515245) >>> 0;
+  for (let i = 0, z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, i += 4) {
+    let a = x, b = y, c = z;
+    for (let k = 0; k < 3; k++) [a, b, c] = [step(a, b), step(b, c), step(c, a)];
+    d[i] = a >>> 24;
+    d[i + 1] = b >>> 24;
+    d[i + 2] = c >>> 24;
+    d[i + 3] = 255;
+  }
+  const t = new Data3DTexture(d, n, n, n);
+  t.format = RGBAFormat;
+  t.type = UnsignedByteType;
+  t.wrapS = t.wrapT = t.wrapR = RepeatWrapping;
+  t.minFilter = t.magFilter = LinearFilter;
   t.needsUpdate = true;
   return t;
 }

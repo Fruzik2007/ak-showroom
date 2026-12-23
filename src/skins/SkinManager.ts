@@ -1,7 +1,8 @@
 /** Кэш скинов: в памяти активный и два последних. Смена идёт волной от дула к прикладу. */
 import { DataTexture, RGBAFormat, WebGLRenderer, type Texture } from 'three';
-import { ATTACHMENT_SKIN, type SkinDef } from '../config/skins';
+import { ATTACHMENT_SKIN, SKINS, type SkinDef } from '../config/skins';
 import type { Assets } from '../core/loader';
+import { latticeTexture } from '../core/noise';
 import { applySkinSide } from '../weapon/material';
 import type { Weapon } from '../weapon/Weapon';
 import { marksTexture } from './graphics';
@@ -23,13 +24,14 @@ export class SkinManager {
     const black = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
     black.needsUpdate = true;
     const marks = marksTexture();
+    const noise = latticeTexture();
     const inputs = weapon.bakeInputs();
-    this.baker = new SkinBaker(r, { normal: assets.tex.rifle_normal, masks: assets.tex.rifle_masks, id: assets.tex.rifle_id }, marks, black, size, true);
+    this.baker = new SkinBaker(r, { normal: assets.tex.rifle_normal, masks: assets.tex.rifle_masks, id: assets.tex.rifle_id }, marks, black, noise, size, true);
     this.baker.init(inputs.rifle);
     weapon.u.tWear.value = this.baker.wear.texture;
     weapon.u.tId.value = assets.tex.rifle_id;
     weapon.u.tDetail.value = weapon.attU.tDetail.value = detail;
-    const ab = new SkinBaker(r, { normal: assets.tex.att_normal, masks: assets.tex.att_masks, id: assets.tex.att_id }, marks, black, Math.min(size, 2048), false);
+    const ab = new SkinBaker(r, { normal: assets.tex.att_normal, masks: assets.tex.att_masks, id: assets.tex.att_id }, marks, black, noise, Math.min(size, 2048), false);
     ab.init(inputs.attachments);
     weapon.attU.tWear.value = ab.wear.texture;
     weapon.attU.tId.value = assets.tex.att_id;
@@ -39,6 +41,14 @@ export class SkinManager {
       applySkinSide(weapon.attU, weapon.attMaterial, 'B', s, ATTACHMENT_SKIN);
       ab.freeWorkingSet();
     });
+  }
+
+  /** Фоновая сборка всех узоров по одному, с паузами: не мешает кадрам и убирает задержку первого выбора. */
+  async warm() {
+    for (const p of new Set(SKINS.map((s) => s.pattern))) {
+      await this.baker.compile(p);
+      await new Promise((r) => setTimeout(r, 60));
+    }
   }
 
   private key(d: SkinDef) { return d.id === 'custom' ? `custom:${d.pattern}:${d.colors.join()}:${d.scale}:${d.gloss}:${d.seed}` : d.id; }

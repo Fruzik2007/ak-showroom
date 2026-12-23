@@ -1,15 +1,12 @@
 /** Общие функции шума. Работают по 3D-позиции, поэтому не зависят от развёртки. */
 export const NOISE = /* glsl */ `
-uvec3 hu(ivec3 v){ uvec3 x=uvec3(v); x=((x>>8U)^x.yzx)*1103515245U; x=((x>>8U)^x.yzx)*1103515245U; x=((x>>8U)^x.yzx)*1103515245U; return x; }
-vec3 h33(vec3 p){ return vec3(hu(ivec3(floor(p))))*(1.0/4294967295.0); }
+// случайные числа лежат в текстуре 64³: формула в шейдере разворачивалась в тысячи инструкций и собиралась секундами
+uniform highp sampler3D tNoise;
+vec3 h33(vec3 p){ return texelFetch(tNoise,ivec3(floor(p))&63,0).rgb; }
 float h31(vec3 p){ return h33(p).x; }
 float h21(vec2 p){ return h33(vec3(p,7.0)).x; }
 vec2 h22(vec2 p){ return h33(vec3(p,3.0)).xy; }
-float vn(vec3 p){
-  vec3 i=floor(p), f=p-i; f=f*f*f*(f*(f*6.0-15.0)+10.0);
-  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
-             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);
-}
+float vn(vec3 p){ vec3 i=floor(p), f=p-i; f=f*f*f*(f*(f*6.0-15.0)+10.0); return textureLod(tNoise,(i+f+.5)/64.0,0.0).r; }
 const mat3 ROT=mat3(0.00,0.80,0.60,-0.80,0.36,-0.48,-0.60,-0.48,0.64);
 float fbm(vec3 p,int n){ float a=0.5,s=0.0,t=0.0; for(int i=0;i<n;i++){ s+=a*vn(p); t+=a; a*=0.5; p=ROT*p*2.03+11.7; } return s/t; }
 // x: расстояние до центра, y: расстояние до границы, zw: номер ячейки

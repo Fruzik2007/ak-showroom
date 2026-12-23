@@ -302,6 +302,18 @@ export class Weapon {
     return { name, hit: h };
   }
 
+  /** Края собранной винтовки по длине: приклад сзади, дуло или насадка спереди. От анимаций не зависит. */
+  span(): { back: number; front: number } {
+    const box = (g: BufferGeometry) => { if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox!; };
+    const st = this.parts.get(this.stock)!;
+    const back = st.rest.x + box(st.mesh.geometry).min.x;
+    const nut = this.parts.get('muzzle_default')!;
+    let front = nut.rest.x + box(nut.mesh.geometry).max.x;
+    const id = this.slots.muzzle;
+    if (id) front = Math.max(front, this.sockets.get(SLOT_SOCKET.muzzle)!.x + box((this.mounted.get(id)!.node.children[0] as Mesh).geometry).max.x);
+    return { back, front };
+  }
+
   bounds(name: string): Box3 {
     const o = this.parts.get(name)?.mesh ?? this.mounted.get(name)?.node.children[0];
     const b = new Box3();

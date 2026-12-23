@@ -7,7 +7,10 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "assets": "node scripts/blender.mjs blender/build_all.py model bake export && node scripts/pack-assets.mjs && node scripts/check-assets.mjs",
+    "check:assets": "node scripts/check-assets.mjs",
+    "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

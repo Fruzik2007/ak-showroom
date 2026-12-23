@@ -21,7 +21,7 @@ uniform sampler2D tAlbA,tOrmA,tNrmA,tAlbB,tOrmB,tNrmB,tWear,tId,tDetail;
 uniform float uWear,uWave,uDissolve,uHeat,uEmisA,uEmisB,uHover; uniform int uKindA[${ZONE_COUNT}]; uniform int uKindB[${ZONE_COUNT}];
 uniform vec3 uBareA,uBareB,uAccent,uCoat,uCoatB; uniform mat3 normalMatrix;
 float wpHash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-vec3 wpBump(vec3 pos, vec3 n, float h, float fd){ vec3 sx=dFdx(pos), sy=dFdy(pos); vec3 r1=cross(sy,n), r2=cross(n,sx); float det=dot(sx,r1)*fd; vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(det)*n-g); }
+vec3 wpBump(vec3 pos, vec3 n, float h, float fd){ vec3 sx=dFdx(pos), sy=dFdy(pos); vec3 r1=cross(sy,n), r2=cross(n,sx); float det=dot(sx,r1)*fd; vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); vec3 r=abs(det)*n-g; float l=dot(r,r); return l>1e-34?r/sqrt(l):n; }
 `;
 
 const MAIN = /* glsl */ `
@@ -31,21 +31,23 @@ float wvp=wt.a+(dt2.r-.5)*.045; float wf=1.06-uWave*1.14; float sB=smoothstep(wf
 vec4 kAlb=mix(texture2D(tAlbA,vUv),texture2D(tAlbB,vUv),sB); vec4 kOrm=mix(texture2D(tOrmA,vUv),texture2D(tOrmB,vUv),sB); vec3 kDel=mix(texture2D(tNrmA,vUv).xyz,texture2D(tNrmB,vUv).xyz,sB);
 kDel=(kDel*255.0-128.0)/127.0;
 int kz=int(texture2D(tId,vUv).r*255.0/20.0+.5); int kind=sB>.5?uKindB[kz]:uKindA[kz]; vec3 bareC=mix(uBareA,uBareB,sB); vec2 kCoat=mix(uCoat.xy,uCoatB.xy,sB); float kIrid=mix(uCoat.z,uCoatB.z,sB);
-float w=uWear, gr=dt2.g;
-float chip=smoothstep(wt.r-.045,wt.r+.045,w*.985+(dt.r-.5)*.05), scr=smoothstep(wt.g-.05,wt.g+.05,w*.97), rst=smoothstep(wt.b-.10,wt.b+.16,w*.98+(dt.g-.5)*.12);
+float w=uWear, gr=dt2.g; float we=w*(1.10-.37*w); // к концу шкалы сколы растут медленнее: скин должен узнаваться и на 100 %
+float chip=smoothstep(wt.r-.045,wt.r+.045,we+(dt.r-.5)*.05), scr=smoothstep(wt.g-.05,wt.g+.05,w*.97+(dt.r-.5)*.09+(dt.b-.5)*.05), rst=smoothstep(wt.b-.10,wt.b+.16,we*1.08+(dt.g-.5)*.12);
 vec3 kc=kAlb.rgb; float kr=kOrm.g, km=kOrm.b, coat=kOrm.a, irid=1.0, em=kAlb.a, hgt=0.0; float lum=dot(kc,vec3(.3,.59,.11)); float cav=1.0-smoothstep(.35,.95,kOrm.r);
 kr+=(dt.r-.5)*.10+(dt2.b-.5)*.05;
 float low=smoothstep(0.0,.35,w);
+// рельеф берётся из более плавного порога, чем цвет: иначе производные экрана дают лесенку
+float hc=smoothstep(wt.r-.16,wt.r+.08,we)*step(.001,w), hs=smoothstep(wt.g-.30,wt.g+.10,w*.97)*step(.001,w);
 if(kind==0){
-  float b=max(chip,scr*.85); vec3 bc=bareC*(.78+.34*dt.r); kc=mix(kc*mix(1.0,.86,w),bc,b); kr=mix(kr+.12*w*(1.0-b),.30+.16*dt.g,b); km=mix(km,1.0,b); em*=1.0-b; coat*=(1.0-b)*(1.0-.6*w); irid*=1.0-b; hgt-=b*.09;
+  float b=max(chip,scr*.50); vec3 bc=bareC*(.70+.36*dt.r+.10*dt2.b); kc=mix(kc*mix(1.0,.86,w),bc,b); kr=mix(kr+.12*w*(1.0-b),.30+.16*dt.g,b); km=mix(km,1.0,b); em*=1.0-b; coat*=(1.0-b)*(1.0-.6*w); irid*=1.0-b; hgt-=max(hc*.075,hs*.035);
   float ru=rst*smoothstep(.45,.80,w); vec3 rc=mix(vec3(.23,.085,.030),vec3(.42,.17,.055),dt.g)*(.55+.7*dt2.g); kc=mix(kc,rc,ru*.92); kr=mix(kr,.93,ru); km*=1.0-ru; coat*=1.0-ru; irid*=1.0-ru; em*=1.0-ru; hgt+=ru*.10*dt.g;
 }else if(kind==1){
-  float b=max(chip,scr*.8); kc*=mix(1.0,.60,smoothstep(.1,1.0,w)*(.6+.6*gr)); kc=mix(kc,vec3(dot(kc,vec3(.33)))*vec3(1.05,1.0,.93),w*.35); coat*=1.0-smoothstep(.04,.55,w+(gr-.5)*.4); kr=mix(kr,.86,smoothstep(.1,.85,w));
-  kc=mix(kc,vec3(.36,.24,.145)*(.65+.6*dt.r),b*.72); kr=mix(kr,.88,b); coat*=1.0-b; hgt-=b*.14; kc*=1.0-.55*rst*w;
+  float b=max(chip,scr*.55); kc*=mix(1.0,.60,smoothstep(.1,1.0,w)*(.6+.6*gr)); kc=mix(kc,vec3(dot(kc,vec3(.33)))*vec3(1.05,1.0,.93),w*.35); coat*=1.0-smoothstep(.04,.55,w+(gr-.5)*.4); kr=mix(kr,.86,smoothstep(.1,.85,w));
+  kc=mix(kc,vec3(.36,.24,.145)*(.65+.6*dt.r),b*.72); kr=mix(kr,.88,b); coat*=1.0-b; hgt-=max(hc*.11,hs*.07); kc*=1.0-.55*rst*w;
 }else if(kind==2){
-  float b=max(chip*.75,scr); kc=mix(kc,vec3(lum)*.6+kc*.4+.035,w*.45); kr=mix(kr,.86,w*.7); kc=mix(kc,mix(kc*1.6+.05,vec3(.34,.34,.33),.55),b*.62); kr=mix(kr,.78,b); km*=1.0-b*.8; coat*=(1.0-b)*(1.0-.75*w); irid*=1.0-b*.9; em*=1.0-b; hgt-=b*.08; kc=mix(kc,vec3(.10,.085,.065),rst*smoothstep(.35,1.0,w)*.65);
+  float b=max(chip*.75,scr*.6); kc=mix(kc,vec3(lum)*.6+kc*.4+.035,w*.45); kr=mix(kr,.86,w*.7); kc=mix(kc,mix(kc*1.6+.05,vec3(.34,.34,.33),.55),b*.62); kr=mix(kr,.78,b); km*=1.0-b*.8; coat*=(1.0-b)*(1.0-.75*w); irid*=1.0-b*.9; em*=1.0-b; hgt-=max(hc,hs)*.05; kc=mix(kc,vec3(.10,.085,.065),rst*smoothstep(.35,1.0,w)*.65);
 }else if(kind==3){
-  float b=chip; kc*=mix(1.0,.74,smoothstep(.1,1.0,w)*(.35+.8*gr)); kr+=w*.20*(.4+gr); kr=mix(kr,.10+.1*dt.r,b*.6*(1.0-w*.4)); kc=mix(kc,kc*1.25+.02,b*.5); kr=mix(kr,.46,scr*.8); kc*=1.0-.38*scr; hgt-=scr*.10; float d=rst*smoothstep(.3,1.0,w); kc=mix(kc,vec3(.055,.045,.036),d*.72); kr=mix(kr,.8,d); km*=1.0-d*.7;
+  float b=chip; kc*=mix(1.0,.74,smoothstep(.1,1.0,w)*(.35+.8*gr)); kr+=w*.20*(.4+gr); kr=mix(kr,.10+.1*dt.r,b*.6*(1.0-w*.4)); kc=mix(kc,kc*1.25+.02,b*.5); kr=mix(kr,.46,scr*.8); kc*=1.0-.26*scr; hgt-=hs*.05; float d=rst*smoothstep(.3,1.0,w); kc=mix(kc,vec3(.055,.045,.036),d*.72); kr=mix(kr,.8,d); km*=1.0-d*.7;
 }else if(kind==4){
   kc=mix(kc,vec3(.16,.145,.125),w*.30*(.4+dt2.g)+chip*.18); kr=mix(kr,.95,w*.6); hgt-=scr*.05;
 }else{
@@ -78,7 +80,7 @@ export function createWeaponMaterial(): { material: MeshPhysicalMaterial; u: Wea
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=clamp(km,0.0,1.0);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         normal=normalize(normal+normalMatrix*kDel*faceDirection); vec3 coatN=normalize(mix(nonPerturbedNormal,normal,.55));
-        normal=wpBump(-vViewPosition,normal,hgt*.001,faceDirection); nonPerturbedNormal=coatN;`)
+        normal=wpBump(-vViewPosition,normal,hgt*.001,faceDirection); nonPerturbedNormal=coatN; if(!(dot(normal,normal)<4.0)) normal=normalize(vViewPosition); // вырожденная грань не должна давать NaN`)
       .replace('#include <lights_physical_fragment>', /* glsl */ `#include <lights_physical_fragment>
         material.clearcoat=saturate(coat*kCoat.x); material.clearcoatRoughness=clamp(kCoat.y+w*.35+geometryRoughness,.045,1.0); material.iridescence=saturate(irid*kIrid*coat);
         material.iridescenceThickness+=(dt2.b-.5)*40.0+(wt.a-.5)*60.0;`)

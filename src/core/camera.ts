@@ -55,6 +55,14 @@ export class CameraRig {
     if (instant) this.snap();
   }
 
+  /** Меняет расстояние и центр кадра, не трогая поворот, который выбрал зритель. */
+  reframe(p: CameraPreset) {
+    this.preset = p;
+    this.goal.target.set(...p.target);
+    this.goal.radius = this.fit(p);
+    this.idle = 0;
+  }
+
   snap() { Object.assign(this.cur, { theta: this.goal.theta, phi: this.goal.phi, radius: this.goal.radius }); this.cur.target.copy(this.goal.target); }
   place(theta: number, phi: number, radius: number) { this.cur.theta = theta; this.cur.phi = phi; this.cur.radius = radius; }
 

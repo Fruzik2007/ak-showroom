@@ -177,7 +177,7 @@ def rounds(coll):
         ob.rotation_quaternion = Matrix.Rotation(-math.atan2(n.y, n.x), 4, 'Y').to_quaternion()
         if i:
             coll.objects.link(ob)
-        ob['explode_dir'] = [0.10, -1.0, 0.0]
+        ob['explode_dir'] = [-0.76, -1.5, 0.0]
         ob['explode_dist'] = 0.105
         ob['explode_order'] = 1
         obs.append(ob)
