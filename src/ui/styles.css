@@ -68,7 +68,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 .stat i::after { content: ''; position: absolute; inset: 0; background: var(--text); transform-origin: left; transform: scaleX(var(--v, 0)); transition: transform .5s cubic-bezier(.2, .8, .2, 1), background .3s; }
 .stat.up i::after { background: #7fd18a; } .stat.down i::after { background: #e88472; }
 
-.dock { --tx: -50%; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(960px, calc(100vw - 2 * var(--gap))); border-radius: 16px; padding: 5px 12px 6px; }
+.dock { --tx: -50%; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(920px, calc(100vw - 2 * var(--gap))); border-radius: 16px; padding: 5px 12px 6px; }
 .dock .head { display: flex; align-items: center; gap: 18px; height: 34px; }
 .tabs { display: flex; gap: 14px; }
 .tabs button { height: 30px; color: var(--dim); font-weight: 500; border-bottom: 2px solid transparent; }

@@ -13,6 +13,9 @@ export const EXPLODED: CameraPreset = { theta: 0.30, phi: 0.16, target: [0.06, 0
 export const XRAY: CameraPreset = { theta: 0.24, phi: 0.14, target: [0.0, -0.065, 0], w: 0.98, h: 0.38 };
 export const FIRE: CameraPreset = { theta: -0.40, phi: 0.17, target: [0.33, -0.05, 0], w: 1.72, h: 0.5 };
 
+/** На узком экране мишень не помещается: в кадре винтовка целиком и вспышка. */
+export const FIRE_NARROW: CameraPreset = { theta: -0.40, phi: 0.17, target: [0.10, -0.05, 0], w: 1.22, h: 0.5 };
+
 /** Длина винтовки без насадки и с деревянным прикладом, метры сцены: под неё подобраны ракурсы. */
 export const BASE_SPAN = 0.92;
 

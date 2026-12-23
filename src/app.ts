@@ -4,7 +4,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { AudioEngine } from './audio/engine';
 import type { ShotKind } from './audio/synth';
 import { ATTACHMENTS, SLOTS, type Slot, type StockId } from './config/attachments';
-import { BASE_SPAN, EXPLODED, FIRE, VIEWS, XRAY, type CameraPreset, type ViewId } from './config/cameras';
+import { BASE_SPAN, EXPLODED, FIRE, FIRE_NARROW, VIEWS, XRAY, type CameraPreset, type ViewId } from './config/cameras';
 import { FIRE_CFG, KICK } from './config/fire';
 import { SKINS, type SkinDef } from './config/skins';
 import { computeStats, type Stats } from './config/stats';
@@ -246,7 +246,7 @@ export class App {
     if (n === 'fire' || n === 'fpv') { this.audio.foley('selector'); void this.audio.prepare(this.kind); }
     else if (n !== 'studio' || p === 'exploded') this.audio.foley('servo');
     this.fx.dismiss = n !== 'fire' && n !== 'fpv';
-    if (n !== 'fpv') this.rig.go(n === 'exploded' ? EXPLODED : n === 'xray' ? this.framed(XRAY) : n === 'fire' ? FIRE : this.framed(VIEWS.overview));
+    if (n !== 'fpv') this.rig.go(n === 'exploded' ? EXPLODED : n === 'xray' ? this.framed(XRAY) : n === 'fire' ? (this.size.w < this.size.h ? FIRE_NARROW : FIRE) : this.framed(VIEWS.overview));
     this.view = n === 'studio' ? 'overview' : null;
     this.on.mode?.(n, p);
     this.loop.invalidate();

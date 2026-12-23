@@ -5,7 +5,7 @@ export interface QualityPreset { dpr: number; maxPixels: number; msaa: number; a
 export const QUALITY: Record<QualityLevel, QualityPreset> = {
   high: { dpr: 2, maxPixels: 4.6e6, msaa: 4, ao: true, aoScale: 0.5, reflection: 0.5, reflectionLevels: 5, shadow: 2048, textures: 2048, bloom: true },
   medium: { dpr: 1.25, maxPixels: 2.4e6, msaa: 4, ao: true, aoScale: 0.5, reflection: 0.33, reflectionLevels: 4, shadow: 1024, textures: 2048, bloom: true },
-  low: { dpr: 1, maxPixels: 1.0e6, msaa: 0, ao: false, aoScale: 0.5, reflection: 0.25, reflectionLevels: 3, shadow: 1024, textures: 1024, bloom: false },
+  low: { dpr: 1.6, maxPixels: 1.0e6, msaa: 0, ao: false, aoScale: 0.5, reflection: 0.25, reflectionLevels: 3, shadow: 1024, textures: 1024, bloom: false },
 };
 const ORDER: QualityLevel[] = ['high', 'medium', 'low'];
 const KEY = 'kustar.quality';

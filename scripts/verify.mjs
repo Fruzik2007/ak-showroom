@@ -6,6 +6,8 @@ import { extname, join, normalize } from 'node:path';
 import { open } from './shot.mjs';
 
 const QUICK = process.argv.includes('--quick');
+// Предел на весь запуск: без него зависшая страница держала проверку 49 минут.
+setTimeout(() => { console.error('НЕТ Проверка не уложилась в 10 минут и остановлена'); process.exit(1); }, 600000).unref();
 const SUB = '/any/sub/folder/';
 const PORT = 4199;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
@@ -55,8 +57,30 @@ try {
     const left = Number(await page.locator('.ammo b').textContent());
     check('ЛКМ в режиме огня стреляет', left < 24 && left > 15, `за 1,3 с осталось ${left} из 30`);
     check('Кнопка звука видна во время стрельбы', await page.locator('.tools .tool').nth(2).isVisible());
-    await page.keyboard.press('m');
+    // тир: захват мыши, прицеливание, стрельба, результат, возврат
     await page.keyboard.press('Escape'); await sleep(900);
+    await page.getByRole('button', { name: 'От первого лица' }).click(); await sleep(2200);
+    if (!(await page.evaluate(() => !!document.pointerLockElement))) { await page.locator('.gate .btn').click(); await sleep(400); }
+    const lock = await page.evaluate(() => !!document.pointerLockElement && document.querySelector('.gate').hidden);
+    check('Тир захватывает мышь', lock);
+    await page.mouse.down({ button: 'right' }); await sleep(700);
+    const aimed = await page.evaluate(() => document.querySelector('#ui').classList.contains('aim'));
+    await page.mouse.down(); await sleep(420); await page.mouse.up(); await sleep(1500); await page.mouse.up({ button: 'right' });
+    check('ПКМ прицеливается, после очереди виден результат', aimed && await page.locator('.result.on').isVisible(), (await page.locator('.result dl').innerText().catch(() => '')).replace(/\s+/g, ' '));
+    await page.evaluate(() => document.exitPointerLock()); await sleep(1800); // так браузер отрабатывает Esc в тире
+    check('Выход из захвата возвращает в студию', !(await page.evaluate(() => document.querySelector('#ui').classList.contains('fpv'))));
+    // фото, клавиатура, свой скин
+    const [png] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('p')]);
+    const pic = await readFile(await png.path());
+    check('Фото сохраняется в PNG', pic.readUInt32BE(0) === 0x89504e47 && pic.length > 2e5, `${png.suggestedFilename()}, ${pic.readUInt32BE(16)}×${pic.readUInt32BE(20)}`);
+    await page.locator('.skin.own').click(); await page.locator('.editor .btn.main').click(); await sleep(1800);
+    check('Свой скин попадает в ссылку', /skin=custom&custom=/.test(page.url()), new URL(page.url()).hash.slice(0, 90));
+    await page.locator('.editor header button').click();
+    await page.locator('.modes button').first().focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await sleep(900);
+    check('Режимы переключаются с клавиатуры, фокус виден', await page.evaluate(() => { const e = document.activeElement, s = getComputedStyle(e); return e.getAttribute('aria-pressed') === 'true' && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0; }));
+    check('У всех кнопок есть подпись', await page.evaluate(() => [...document.querySelectorAll('button, input, select')].every((b) => b.getAttribute('aria-label') || b.textContent.trim() || (b.id && document.querySelector(`label[for="${b.id}"]`)))));
+    await page.keyboard.press('Escape'); await sleep(900);
+    await page.keyboard.press('m');
     check('Esc возвращает в студию', !(await page.evaluate(() => document.querySelector('#ui').classList.contains('armed'))));
     await page.reload(); await page.waitForFunction(() => !document.querySelector('#load'), null, { timeout: 60000 });
     check('Выключенный звук запоминается', await page.evaluate(() => document.querySelectorAll('.tools .tool')[2].getAttribute('aria-pressed') === 'false'));

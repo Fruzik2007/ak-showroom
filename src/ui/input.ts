@@ -16,19 +16,34 @@ export function bindInput(app: App, ui: UI) {
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('pointerdown', () => app.audio.unlock(), { capture: true });
 
-  cv.addEventListener('pointerdown', (e) => {
+  // Кнопки мыши в стрельбе слушаем через mousedown: pointerdown приходит только для первой зажатой кнопки,
+  // и выстрел с удержанным прицеливанием терялся бы.
+  let touchAt = -1e4;
+  cv.addEventListener('mousedown', (e) => {
+    if (performance.now() - touchAt < 800) return; // это эхо касания
     if (mode() === 'fpv') {
       if (!locked) { void ui.lockPointer(); return; }
       if (e.button === 0) { ui.hideResult(); app.fire.press(); }
       if (e.button === 2) app.fpv!.aiming = true;
-      return;
+    } else if (firing()) {
+      if (e.button === 0) app.fire.press();
+      if (e.button === 2) app.rig.dragging = true;
     }
+  });
+  addEventListener('mouseup', (e) => {
+    if (e.button === 0) app.fire.release();
+    if (e.button === 2) { if (app.fpv) app.fpv.aiming = false; if (mode() === 'fire') app.rig.dragging = false; }
+  });
+
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') touchAt = performance.now();
+    if (mode() === 'fpv') return;
     cv.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = 0;
     app.on.label?.(null, 0, 0);
     // в режиме огня ЛКМ стреляет, а камеру вращает правая кнопка
-    if (firing() && e.button === 0) { app.fire.press(); return; }
+    if (firing() && e.button === 0) { if (e.pointerType !== 'mouse') app.fire.press(); return; }
     app.rig.dragging = true;
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
   });
@@ -62,8 +77,7 @@ export function bindInput(app: App, ui: UI) {
   });
 
   const up = (e: PointerEvent) => {
-    if (e.button === 2 && app.fpv) app.fpv.aiming = false;
-    if (mode() === 'fpv' || app.fire.held) { if (e.button === 0) app.fire.release(); }
+    if (e.pointerType !== 'mouse') { touchAt = performance.now(); app.fire.release(); }
     const had = pts.delete(e.pointerId);
     if (pts.size === 0) app.rig.dragging = false;
     pinch = 0;
