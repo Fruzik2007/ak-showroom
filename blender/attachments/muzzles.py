@@ -61,7 +61,7 @@ def build_home():
     can(18, 84, 21.5, False, STEEL)
     can(86, 156, 20.4, True, PAINT)
     ring = [(17.4, 12.4 * math.cos(t), 12.4 * math.sin(t)) for t in [2 * math.pi * k / 40 for k in range(41)]]
-    p.weld(ring, 2.0, 401)
+    p.bead(ring, 2.1, 401, 0.2, lambda c: (0, c.y, c.z))
     for j, x in enumerate((72, 81, 90)):
         p.lathe([(x, 21.6), (x + 0.6, 23.0 + 0.2 * j), (x + 5.5, 23.5), (x + 10.4, 23.0 + 0.2 * j), (x + 11, 21.2)], RUBBER, 40, relief=R_TAPE,
                 m=Matrix.Rotation(0.05 * (-1) ** j, 4, 'Z'))

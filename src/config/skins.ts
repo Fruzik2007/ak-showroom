@@ -59,10 +59,13 @@ const painted = (c: string, r: number, m = 0): Partial<Record<Zone, ZoneLook>> =
 
 export const SKINS: SkinDef[] = [
   {
-    id: 'classic', name: 'Воронёная сталь и орех', note: 'Масляное воронение и лакированный орех', rarity: 'common', group: 'classic', pattern: 'CLASSIC',
-    colors: ['#3b404b', '#4a5468', '#282c35', '#5d6880'], scale: 1, gloss: 0, seed: 3,
-    zones: { paint: { c: '#3b404b', r: 0.26, m: 1, p: 1 }, mag: { c: '#343841', r: 0.33, m: 1, p: 1 }, barrel: { c: '#3a3f49', r: 0.21, m: 1, p: 0.6 }, wood: { c: '#6d3a1b', r: 0.34, m: 0, coat: 1 }, poly: { c: '#2a120c', r: 0.38, m: 0, coat: 0.5 } },
-    clearcoat: { amount: 0.9, rough: 0.14 }, accent: '#d98b4a',
+    id: 'classic', name: 'Старое железо', note: 'Масло, ржавчина в щелях и доска из забора', rarity: 'common', group: 'classic', pattern: 'CLASSIC',
+    colors: ['#4d4a47', '#523f30', '#262422', '#a8a49d'], scale: 1, gloss: 0, seed: 3,
+    zones: {
+      paint: { c: '#4f4c48', r: 0.48, m: 0.88, p: 1 }, mag: { c: '#4a4845', r: 0.50, m: 0.88, p: 1 }, barrel: { c: '#57534e', r: 0.42, m: 0.95, p: 1 }, steel: { c: '#67625c', r: 0.45, m: 1, p: 1 },
+      fast: { c: '#77706a', r: 0.44, m: 1, p: 1 }, weld: { c: '#625c55', r: 0.50, m: 1, p: 0.8 }, wood: { c: '#5c412e', r: 0.62, m: 0, p: 1 }, poly: { c: '#1d1b19', r: 0.70, m: 0 }, rubber: { c: '#1b1a19', r: 0.72, m: 0 }, brass: { c: '#a87a3c', r: 0.36, m: 1 },
+    },
+    bare: '#9c968c', clearcoat: { amount: 0.25, rough: 0.35 }, accent: '#d98b4a',
   },
   {
     id: 'rust', name: 'Ржавый выживший', note: 'Десять зим под открытым небом', rarity: 'common', group: 'classic', pattern: 'RUST',
@@ -191,7 +194,9 @@ export const CUSTOM_PATTERNS: { id: PatternId; label: string }[] = [
 
 /** Обвесы красятся в свой нейтральный материал и от скина не зависят. */
 export const ATTACHMENT_SKIN: SkinDef = {
-  id: 'attachments', name: '', note: '', rarity: 'common', group: 'tactical', pattern: 'MATTE', colors: ['#1d1f22', '#26282c', '#141517', '#303338'], scale: 1, gloss: 0, seed: 12,
-  zones: { paint: { c: '#1d1f22', r: 0.46, m: 0.55, p: 0.6 }, poly: { c: '#16171a', r: 0.6, m: 0 }, steel: { c: '#7f8388', r: 0.34, m: 1 }, fast: { c: '#94979c', r: 0.3, m: 1 }, rubber: { c: '#101011', r: 0.85, m: 0 } },
-  accent: '#ffffff',
+  id: 'attachments', name: '', note: '', rarity: 'common', group: 'tactical', pattern: 'CLASSIC', colors: ['#4d4a47', '#523f30', '#262422', '#a8a49d'], scale: 1, gloss: 0, seed: 12,
+  // mag в атласе обвесов: синяя изолента голографа, emit: красный провод
+  zones: { paint: { c: '#4a4744', r: 0.48, m: 0.88, p: 1 }, poly: { c: '#1b1a19', r: 0.66, m: 0 }, steel: { c: '#67625c', r: 0.45, m: 1, p: 1 }, fast: { c: '#77706a', r: 0.44, m: 1, p: 1 }, weld: { c: '#625c55', r: 0.5, m: 1, p: 0.8 },
+    rubber: { c: '#1b1a19', r: 0.78, m: 0 }, mag: { c: '#1f3f66', r: 0.62, m: 0 }, emit: { c: '#8f1c12', r: 0.45, m: 0 } },
+  wear: { mag: 'rubber' }, bare: '#9c968c', clearcoat: { amount: 0.25, rough: 0.35 }, accent: '#ffffff',
 };

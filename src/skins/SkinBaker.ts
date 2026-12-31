@@ -51,7 +51,7 @@ void main(){
   vec4 P=texture(tPos,vUv);
   if(P.w<0.01){ oAlb=vec4(0); oOrm=vec4(1,.5,0,0); oNrm=vec4(vec3(128.0/255.0),1); return; }
   vec3 q=P.xyz/P.w*250.0, n=normalize(texture(tNrm,vUv).xyz);
-  vec3 mk=texture(tMask,vUv).rgb; int z=int(texture(tId,vUv).r*255.0/20.0+0.5);
+  vec3 mk=texture(tMask,vUv).rgb; int z=int(texture(tId,vUv).r*255.0/20.0+0.5); gZ=z;
   vec3 zc=uZC[z]; vec4 zm=uZM[z];
   S s=S(zc,zm.x,zm.y,0.0,zm.z,vec3(0));
   vec3 w=q; if(z==2&&zm.w<0.99) woodBase(q,zc,s); else if(zm.y>0.5) metalBase(q,s); else { float g=vn(q*1.3); s.c*=.92+.14*g; s.r+=(g-.5)*.08; }
@@ -74,14 +74,6 @@ const WEAR_FRAG = /* glsl */ `
 ${COMMON}
 layout(location=0) out vec4 o;
 vec2 dom(vec3 q, vec3 n){ vec3 a=abs(n); if(a.y>a.z&&a.y>a.x) return vec2(q.x,q.z+300.0); if(a.x>a.z) return vec2(q.z+600.0,q.y); return vec2(q.x,q.y)+900.0*step(n.z,0.0); }
-float scratches(vec2 p){
-  // четыре слоя вдоль ствола (так винтовку кладут и задевают) и два слоя коротких поперечных
-  float o=1.0;
-  for(int L=0;L<6;L++){ float fl=float(L); bool along=L<4; vec2 sz=L<2?vec2(74.0,11.0):along?vec2(27.0,5.5):vec2(17.0,12.0); float an=along?(fl-1.5)*.13+.05:1.0+fl*.45; vec2 u=rot2(p,an)+fl*53.0; vec2 c=floor(u/sz), f=(fract(u/sz)-.5)*sz; vec3 h=h33(vec3(c,fl+2.0)), k=h33(vec3(c,fl+40.0));
-    if(h.x>(along?.46:.24)) continue; f.y-=(h.y-.5)*sz.y*.6; f=rot2(f,(h.z-.5)*(along?.16:.5)); f.y+=sin(f.x*.07+h.y*6.0)*.9; float len=sz.x*(.10+.34*k.x*k.x); float t=clamp(abs(f.x)/len,0.0,1.0); float d=abs(f.y)+max(0.0,abs(f.x)-len)*1.5; float wd=.22*k.y*(1.0-t);
-    float m=(1.0-smoothstep(wd*.3,wd+.80,d))*(1.0-.55*t); o=min(o,mix(1.0,.22+.74*k.z,m)); }
-  return o;
-}
 void main(){
   vec4 P=texture(tPos,vUv); if(P.w<0.01){ o=vec4(1); return; }
   vec3 q=P.xyz/P.w*250.0, n=normalize(texture(tNrm,vUv).xyz), mk=texture(tMask,vUv).rgb;

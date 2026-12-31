@@ -1,7 +1,7 @@
 /** Вид от первого лица: взгляд, прицеливание, отдача, попадания и разбор очереди. */
 import { Group, HalfFloatType, LinearFilter, MathUtils, Object3D, PerspectiveCamera, Quaternion, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { RANGE_CFG } from '../config/fire';
-import { RECOIL, RECOIL_PATTERN } from '../config/recoil';
+import { PUNCH, RECOIL, RECOIL_PATTERN } from '../config/recoil';
 import type { Range } from '../scene/range';
 import type { Weapon } from '../weapon/Weapon';
 import type { Effects } from './Effects';
@@ -33,9 +33,17 @@ export class Fpv {
   private goalYaw = 0;
   private goalPitch = 0;
   private since = 9;
+  /** Идёт очередь: пока она не кончилась, взгляд не возвращается. */
+  private firing = false;
+  private length = 0;
   private raise = 0;
   private swayX = new Spring(120, 16);
   private swayY = new Spring(120, 16);
+  private punchRoll = new Spring(PUNCH.roll.k, PUNCH.roll.d);
+  private punchBack = new Spring(PUNCH.back.k, PUNCH.back.d);
+  private punchX = new Spring(PUNCH.side.k, PUNCH.side.d);
+  private punchY = new Spring(PUNCH.side.k, PUNCH.side.d);
+  private punchFov = new Spring(PUNCH.fov.k, PUNCH.fov.d);
   private turn: { yaw: number; pitch: number } | null = null;
   private pending: Pending[] = [];
   private burst: { target: number; x: number; y: number }[] = [];
@@ -73,8 +81,11 @@ export class Fpv {
     this.aiming = false;
     this.shots = 0;
     this.wait = -1;
+    this.firing = false;
+    this.length = 0;
     this.burst.length = 0;
     this.turn = null;
+    for (const s of [this.punchRoll, this.punchBack, this.punchX, this.punchY, this.punchFov]) s.reset();
     this.lookAt(1, true);
     this.apply(0);
   }
@@ -99,7 +110,14 @@ export class Fpv {
     const zoom = this.ads > 0.6 && this.weapon.slots.sight === 'att_sight_8x' ? 0.16 : 1 - 0.35 * this.ads;
     const k = RANGE_CFG.sens * zoom;
     this.turn = null;
-    this.yaw -= dx * k;
+    let h = -dx * k;
+    if (h * this.goalYaw < 0) { // то же по горизонтали: рисунок ходит влево и вправо
+      const use = Math.sign(h) * Math.min(Math.abs(this.goalYaw), Math.abs(h));
+      this.goalYaw += use;
+      this.recYaw += use;
+      h -= use;
+    }
+    this.yaw += h;
     let d = -dy * k;
     if (d < 0 && this.goalPitch > 0) { // игрок сам гасит подъём: вычитаем из отдачи, чтобы после очереди взгляд не нырял
       const use = Math.min(this.goalPitch, -d);
@@ -131,15 +149,28 @@ export class Fpv {
     this.wait = -1;
     // рисунок отдачи: шаг между соседними точками, сжатый статом контроля
     const n = RECOIL_PATTERN.length;
-    const p0 = RECOIL_PATTERN[Math.min(index, n - 1)];
-    const p1 = RECOIL_PATTERN[Math.min(index + 1, n - 1)];
+    const i = Math.min(index, n - 2); // последний выстрел магазина повторяет шаг предпоследнего
+    const p0 = RECOIL_PATTERN[i];
+    const p1 = RECOIL_PATTERN[i + 1];
     const k = Math.max(0.35, 1 - (this.control - 58) * RECOIL.controlGain) * (1 + (RECOIL.adsScale - 1) * ads) * DEG;
     this.goalYaw -= (p1[0] - p0[0]) * k;
     this.goalPitch += (p1[1] - p0[1]) * k;
     this.since = 0;
+    this.firing = true;
+    this.length = index + 1;
+    const g = (1 + PUNCH.grow * Math.min(1, index / PUNCH.growShots)) * (this.calm ? PUNCH.calm : 1) * MathUtils.lerp(1, PUNCH.ads, ads);
+    const rnd = () => Math.random() * 2 - 1;
+    this.punchRoll.kick(PUNCH.roll.v * g * (index % 2 ? 1 : -1) * (0.7 + 0.3 * Math.random()));
+    this.punchBack.kick(PUNCH.back.v * g);
+    this.punchX.kick(PUNCH.side.v * g * rnd());
+    this.punchY.kick(PUNCH.side.v * g * rnd());
+    this.punchFov.kick(PUNCH.fov.v * g);
   }
 
-  burstEnd() { if (this.shots > 0) this.wait = RANGE_CFG.resultDelay; }
+  burstEnd() {
+    this.firing = false;
+    if (this.shots > 0) this.wait = RANGE_CFG.resultDelay;
+  }
 
   private land(p: Pending) {
     p.live = false;
@@ -184,8 +215,10 @@ export class Fpv {
       this.pitch += (this.turn.pitch - this.pitch) * k;
       if (Math.abs(this.turn.yaw - this.yaw) + Math.abs(this.turn.pitch - this.pitch) < 2e-4) this.turn = null;
     }
-    if (this.since > RECOIL.recoverDelay) {
-      const k = Math.exp(-dt / RECOIL.recover * 1.6);
+    // после одиночного или короткой очереди взгляд возвращается почти сразу, после длинной ощутимо дольше
+    const long = MathUtils.smoothstep(this.length, RECOIL.shortBurst, RECOIL.longBurst);
+    if (!this.firing && this.since > MathUtils.lerp(RECOIL.recoverDelay[0], RECOIL.recoverDelay[1], long)) {
+      const k = Math.exp(-dt / MathUtils.lerp(RECOIL.recover[0], RECOIL.recover[1], long));
       this.goalYaw *= k;
       this.goalPitch *= k;
     }
@@ -196,7 +229,12 @@ export class Fpv {
     this.swayY.update(dt);
     this.camera.rotation.set(0, this.yaw + this.recYaw - Math.PI / 2, 0);
     this.camera.rotateX(this.pitch + this.recPitch);
+    // крен и сдвиг не меняют направление взгляда: пуля по-прежнему летит в центр экрана. Оружие от сдвига отстаёт, поэтому дрожит в руках
+    this.camera.rotateZ(this.punchRoll.update(dt));
     this.camera.position.set(0, RANGE_CFG.eye, 0);
+    this.camera.translateX(this.punchX.update(dt));
+    this.camera.translateY(this.punchY.update(dt));
+    this.camera.translateZ(this.punchBack.update(dt));
 
     const e = this.ads * this.ads * (3 - 2 * this.ads);
     const ez = 1 - Math.pow(1 - this.raise, 3);
@@ -205,18 +243,21 @@ export class Fpv {
     const ax = -this.off.z, ay = -this.off.y, az = this.off.x;
     const calm = this.calm ? 0.2 : 1;
     const breath = (1 - e) * calm;
+    // ствол уходит первым, камера догоняет
+    const lead = MathUtils.lerp(PUNCH.lead, PUNCH.leadAds, e) * (this.calm ? 0.4 : 1);
+    const leadX = (this.goalPitch - this.recPitch) * lead, leadY = (this.goalYaw - this.recYaw) * lead;
     this.hold.position.set(
-      MathUtils.lerp(HIP.x, ax, e) + this.swayX.x * 0.05 * (1 - e * 0.9) + Math.sin(this.clock * 0.9) * 0.0016 * breath,
-      MathUtils.lerp(HIP.y, ay, e) - this.swayY.x * 0.05 * (1 - e * 0.9) + Math.sin(this.clock * 1.7) * 0.0020 * breath - (1 - ez) * 0.34 - tilt * 0.035,
+      MathUtils.lerp(HIP.x, ax, e) + this.swayX.x * 0.05 * (1 - e * 0.9) + Math.sin(this.clock * 0.9) * 0.0016 * breath - this.punchX.x,
+      MathUtils.lerp(HIP.y, ay, e) - this.swayY.x * 0.05 * (1 - e * 0.9) + Math.sin(this.clock * 1.7) * 0.0020 * breath - (1 - ez) * 0.34 - tilt * 0.035 - this.punchY.x,
       MathUtils.lerp(HIP.z, az, e) + kickBack * (1 - e * 0.55),
     );
     this.hold.rotation.set(
-      kickUp * (1 - e * 0.94) * 0.9 - (1 - ez) * 0.7 + tilt * 0.22,
-      (1 - e) * 0.018 - this.swayX.x * 0.09 * (1 - e) + tilt * 0.20,
+      kickUp * (1 - e * 0.94) * 0.9 + leadX - (1 - ez) * 0.7 + tilt * 0.22,
+      leadY + (1 - e) * 0.018 - this.swayX.x * 0.09 * (1 - e) + tilt * 0.20,
       kickRoll * (1 - e * 0.8) - tilt * 0.42,
     );
     const eight = this.weapon.slots.sight === 'att_sight_8x';
-    this.camera.fov = MathUtils.lerp(RANGE_CFG.fov, RANGE_CFG.fovAds, e);
+    this.camera.fov = MathUtils.lerp(RANGE_CFG.fov, RANGE_CFG.fovAds, e) + this.punchFov.update(dt);
     this.camera.updateProjectionMatrix();
     this.apply(eight ? MathUtils.smoothstep(e, 0.55, 0.95) : 0);
     return true;

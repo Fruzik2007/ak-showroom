@@ -1,10 +1,12 @@
-"""Изогнутый ребристый магазин с окнами, пружина, патроны."""
+"""Изогнутый сварной магазин, лента, пружина, патроны."""
 import math
+import random
 
 import bpy
 from mathutils import Matrix, Vector
 
-from lib.core import (BRASS, FAST, MAG, PAINT, R_TAPE, RUBBER, STEEL, Part, circle, empty, fillet, slot, smooth)
+from lib.core import BRASS, FAST, MAG, PAINT, RUBBER, STEEL, Part, fillet
+from lib.craft import resample, wrap
 
 R = 330.0
 TOP = Vector((-21.5, -31.0))
@@ -39,85 +41,57 @@ def subdiv(poly, maxd):
     return out
 
 
+def arc_rib(p, a, y, s0, s1, w, h, zone):
+    """Продольное ребро на стенке: полоса, приваренная снаружи."""
+    n = 12
+    sg = math.copysign(1, y)
+    rows = []
+    for k in range(n + 1):
+        s = s0 + (s1 - s0) * k / n
+        e = h if 0 < k < n else 0.2
+        rows.append([to3(s, a - w / 2, y), to3(s, a - w / 4, y + sg * e), to3(s, a + w / 4, y + sg * e), to3(s, a + w / 2, y), to3(s, a, y - sg * 1.0)])
+    p.loft(rows, zone)
+
+
 def build_magazine():
+    """Короб из двух половин: гнутые борта, рёбра-полосы, два шва по задней кромке."""
     p = Part('magazine', pivot=(-21.5, 0, -45))
-    L, W = 66.0, 25.0
-    base = subdiv(section(L, W, 5.0, 4), 8.5)
-    ins = subdiv(section(L - 3.4, W - 3.4, 3.6, 4), 8.5)
-    n = min(len(base), len(ins))
-    ribs = [104, 118, 132, 146, 160, 172]
-    ss = [0, 1.2, 8, 24, 40, 56, 72, 88, 97]
-    for r in ribs:
-        ss += [r - 4.6, r - 2.6, r, r + 2.6, r + 4.6]
-    ss = sorted(set([s for s in ss if s < LEN - 2] + [LEN]))
+    L, W = 70.0, 27.5
+    n = 44
+    rnd = random.Random(760)
+    ss = [LEN * k / 18 for k in range(19)]
+    dent = [(rnd.uniform(0.25, 0.9) * LEN, rnd.uniform(-22, 22), rnd.choice((-1, 1)), rnd.uniform(0.5, 1.0)) for _ in range(7)]
 
-    def shell(q):
-        out = []
+    def wall(l, w, r, k):
+        rows = []
         for s in ss:
-            g = max([math.exp(-((s - r) / 3.0) ** 4) for r in ribs] + [0])
-            rows = []
-            for a, y in base:
-                side = smooth(6.0, 10.5, abs(y)) * smooth(L / 2 + 0.5, L / 2 - 9, abs(a))
-                back = smooth(L / 2 - 6, L / 2, abs(a)) if a > 0 else 0
-                gg = 1.25 * g * max(side, back * 0.8)
-                k = 1 - (0.03 if s == 0 else 0)
-                yy = (y + math.copysign(gg * side, y)) * k
-                aa = (a + (gg * back if a > 0 else 0)) * k
-                rows.append(to3(s, aa, yy))
-            out.append(rows)
-        q.loft(out, MAG)
-
-    def cavity(c):
-        rr = []
-        for s in [-12, 10, 40, 70, 100, 130, 160, 183]:
-            rr.append([to3(s, a, y) for a, y in ins])
-        c.loft(rr, MAG)
-
-    def window(s, ln, w):
-        def f(c):
-            ct, t, nn = frame(s)
-            ang = math.atan2(nn.y, nn.x)
-            c.prism(slot(ct.x - 2 * nn.x, ct.y - 2 * nn.y, ln, w, ang, 6), -40, 40, bevel=0)
-        return f
-    p.solid(shell, [cavity, window(34, 34, 9.5), window(53, 34, 9.5), window(72, 34, 9.5), window(91, 34, 9.5)], MAG, bevel=0.4, segs=1, angle=48)
-
-    # гребень на задней стенке и пята
-    for a, w in ((-L / 2 - 0.6, 7.0), (L / 2 + 0.4, 5.0)):
-        rr = []
-        for s in [30, 34, 60, 90, 120, 150, 178, 182]:
-            h = 1.9 if 32 < s < 180 else 0.3
-            q = [(a - h, -w / 2 + 1), (a - h, w / 2 - 1), (a, w / 2), (a + h, w / 2 - 1), (a + h, -w / 2 + 1), (a, -w / 2)]
-            rr.append([to3(s, u, v) for u, v in q])
-        p.loft(rr, MAG)
-    pl = subdiv(section(L + 6, W + 5, 6.0, 4), 60)
-    rr = []
-    for s, k in ((LEN - 1.0, 0.985), (LEN - 0.2, 1.0), (LEN + 4.2, 1.0), (LEN + 5.4, 0.975)):
-        rr.append([to3(s, a * k, y * k) for a, y in pl])
-    p.loft(rr, PAINT)
-    c, t, nn = frame(LEN + 5.2)
+            row = []
+            for a, y in resample(section(l, w, r, 3), n):
+                d = sum(h * math.exp(-((s - s0) / 11) ** 2 - ((a - a0) / 9) ** 2) for s0, a0, sg, h in dent if sg * y > 0) * k     # вмятины от молотка
+                row.append(to3(s, a, y - math.copysign(d, y) if abs(y) > w * 0.4 else y))
+            rows.append(row)
+        return rows
+    p.loft(wall(L, W, 6.5, 1), MAG, inner=wall(L - 3.6, W - 3.6, 5.0, 0.6))
+    for s in (-1, 1):
+        for a in (-17, 0.5, 18):
+            arc_rib(p, a, s * 13.5, 32, 176, 9.5, 2.1, MAG)
+        p.bead([to3(30 + 148 * k / 24, 34.4, s * 9.6) for k in range(25)], 1.9, 761 + s, 0.4, (1, s * 0.4, 0.2))
+        for a, q in ((-26.5, 40), (-26.5, 170), (9.2, 170)):
+            c = to3(q, a, s * 13.6)
+            p.rivet(c, (0, s, 0), 2.4, 1.3, FAST, 8)
+    pl = subdiv(section(77, 34, 6.5, 3), 60)
+    p.loft([[to3(q, a * k, y * k) for a, y in pl] for q, k in ((LEN - 1, 0.98), (LEN, 1.0), (LEN + 5, 1.0), (LEN + 6, 0.975))], MAG)
+    c, t, _ = frame(LEN + 5.8)
     p.screw((c.x, 0, c.y), (t.x, 0, t.y), 4.2, 2.0, 'slot', roll=0.4)
-    # зацеп и упор защёлки
-    p.box(-58.6, -53.5, -6, 6, -72, -58, STEEL, bevel=1.0, r=1.4)
-    p.box(9.5, 14.8, -7, 7, -58, -49, STEEL, bevel=1.0, r=1.4)
+    p.box(-62, -55, -7.5, 7.5, -77, -60, STEEL, bevel=1.4, r=2)
     p.props = dict(explode_dir=[0.18, -1.0, 0.0], explode_dist=0.105, explode_order=1)
     return p
 
 
 def build_tape():
-    """Изолента на магазине: отдельная деталь, уезжает вместе с ним."""
+    """Лента на магазине: отдельная деталь, уезжает вместе с ним."""
     p = Part('mag_tape', pivot=(-21.5, 0, -45))
-    L, W = 66.0, 25.0
-    base = subdiv(section(L + 1.6, W + 3.6, 6.0, 4), 9)
-    for j, (s0, w, sk) in enumerate(((106, 19, 3.2), (119, 19, -2.6), (133, 18, 1.8))):
-        rr = []
-        for ds, g in ((0, -1.4), (0.5, 0.0), (w * 0.5, 0.35), (w - 0.5, 0.0), (w, -1.4)):
-            row = []
-            for i, (a, y) in enumerate(base):
-                q = Vector((a, y))
-                q = q + q.normalized() * (g + 0.25 * j)
-                row.append(to3(s0 + ds + sk * a / L * 2 + 0.4 * math.sin(i * 1.7 + j), q.x, q.y))
-            rr.append(row)
-        p.loft(rr, RUBBER, R_TAPE, caps=False)
+    wrap(p, section(71.4, 31.6, 7.5, 4), 104, 148, 21, RUBBER, 765, 0.8, 0.5, pos=to3, skew=1.8, n=40)
     p.props = dict(explode_dir=[0.18, -1.0, 0.0], explode_dist=0.105, explode_order=1)
     return p
 
@@ -139,7 +113,7 @@ def build_mag_spring():
     # подаватель
     o = subdiv(section(56, 19, 4, 3), 60)
     p.loft([[to3(s, a * k2, y * k2) for a, y in o] for s, k2 in ((166.4, 0.94), (167.4, 1), (170, 1), (171, 0.96))], PAINT, dens=0.6)
-    p.props = dict(explode_dir=[0.05, -1.0, 0.0], explode_dist=0.032, explode_order=1)
+    p.props = dict(explode_dir=[1.0, -0.7, 0.0], explode_dist=0.105, explode_order=1)     # уходит вперёд из-под магазина, на свободное место
     return p
 
 

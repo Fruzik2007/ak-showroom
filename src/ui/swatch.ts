@@ -6,7 +6,7 @@ const gloss = 'linear-gradient(172deg, rgba(255,255,255,.34) 0%, rgba(255,255,25
 const metal = (a: string, b: string, hi: string) => `linear-gradient(115deg, ${a} 0%, ${b} 26%, ${hi} 41%, ${b} 54%, ${a} 78%, ${b} 100%)`;
 
 const MAKE: Record<PatternId, (c: C) => string[]> = {
-  CLASSIC: () => ['linear-gradient(100deg, transparent 57%, rgba(0,0,0,.6) 58%, transparent 60%)', 'linear-gradient(100deg, transparent 58%, #7c451f 59%, #5a2d12 72%, #8a4f26 84%, #4e260f 100%)', metal('#1b1f29', '#333a49', '#7384a3')],
+  CLASSIC: () => ['linear-gradient(100deg, transparent 61%, rgba(0,0,0,.65) 62%, transparent 64%)', 'linear-gradient(100deg, transparent 62%, #6b4a33 63%, #4a3121 74%, #7d5a3f 85%, #3d281b 100%)', 'radial-gradient(ellipse at 20% 78%, #9a5426 0 9%, transparent 26%)', 'radial-gradient(ellipse at 44% 24%, #83431d 0 7%, transparent 20%)', metal('#232120', '#4a4643', '#a19b92')],
   RUST: () => ['radial-gradient(circle at 24% 30%, #c4601f 0 12%, transparent 34%)', 'radial-gradient(circle at 74% 66%, #8c3710 0 18%, transparent 42%)', 'radial-gradient(circle at 56% 18%, #4d5a4c 0 14%, transparent 30%)', 'linear-gradient(140deg, #6e2c10, #a34a17 55%, #3a1a0d)'],
   SIGN: () => ['linear-gradient(180deg, transparent 62%, #f3f1e8 62%)', 'repeating-linear-gradient(118deg, #17181c 0 9px, #efb71c 9px 22px)'],
   SCRAP: (c) => [`linear-gradient(62deg, transparent 48%, #c9bfae 49% 51%, transparent 52%)`, `linear-gradient(128deg, ${c[0]} 34%, #c9bfae 35% 37%, ${c[1]} 38% 66%, #c9bfae 67% 69%, ${c[2]} 70%)`],

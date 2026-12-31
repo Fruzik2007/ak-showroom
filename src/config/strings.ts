@@ -37,7 +37,7 @@ export const T = {
 export const PART_NAMES: Record<string, string> = {
   receiver: 'Ствольная коробка', dust_cover: 'Крышка коробки', bolt_carrier: 'Затворная рама', bolt: 'Затвор', recoil_spring: 'Возвратная пружина', spring_guide: 'Направляющая пружины',
   trigger: 'Спусковой крючок', selector: 'Переводчик огня', barrel: 'Ствол', gas_tube: 'Газовая трубка', gas_block: 'Газовый блок', front_sight: 'Мушка', rear_sight: 'Целик', rail: 'Планка',
-  handguard: 'Цевьё', grip: 'Рукоятка', stock_wood: 'Приклад, орех', stock_shovel: 'Приклад из лопаты', stock_tactical: 'Приклад, композит', magazine: 'Магазин', mag_tape: 'Изолента', mag_spring: 'Пружина магазина',
-  rounds: 'Патроны', muzzle_default: 'Дульная гайка', att_sight_holo: 'Голографический прицел', att_sight_wire: 'Самодельный прицел', att_sight_8x: 'Оптика 8x', att_muzzle_brake: 'Дульный тормоз',
+  handguard: 'Цевьё', grip: 'Рукоятка', stock_wood: 'Приклад из доски', stock_shovel: 'Приклад из лопаты', stock_tactical: 'Приклад, композит', magazine: 'Магазин', mag_tape: 'Изолента', mag_spring: 'Пружина магазина',
+  rounds: 'Патроны', muzzle_default: 'Косой компенсатор', att_sight_holo: 'Голографический прицел', att_sight_wire: 'Самодельный прицел', att_sight_8x: 'Оптика 8x', att_muzzle_brake: 'Дульный тормоз',
   att_muzzle_supp: 'Заводской глушитель', att_muzzle_home: 'Самодельный глушитель', att_flashlight: 'Фонарик', att_laser: 'Лазерный целеуказатель',
 };

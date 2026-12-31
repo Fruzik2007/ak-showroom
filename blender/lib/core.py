@@ -195,6 +195,7 @@ class Part:
         self.uv = self.bm.loops.layers.uv.new('UVMap')
         self.zl = self.bm.faces.layers.int.new('zone')
         self.rl = self.bm.faces.layers.int.new('relief')
+        self.al = self.bm.verts.layers.float.new('along')      # мм вдоль шва: по ним запекается чешуя сварки
         self.props = {}
 
     # -- служебное
@@ -555,6 +556,52 @@ class Part:
                 end = min(1.0, 0.45 + 0.55 * min(i + frac, n - i - frac) / 1.2)
                 rad.append(r * k * j * end)
         return self.sweep(dense, lambda i, t: rad[i], zone, segs=6)
+
+    def bead(self, path, r=1.8, seed=1, amp=0.3, out=None, step=6.0, zone=WELD, flat=0.8):
+        """Шов для запекания: простой неровный валик, чешуя приходит из карты нормалей (атрибут along).
+        out: наружу от металла, вектор или f(точка). По нему чешуйки выгибаются дугой."""
+        rnd = random.Random(seed)
+        P = [Vector(q) for q in path]
+        L = [0.0]
+        for a, b in zip(P, P[1:]):
+            L.append(L[-1] + (b - a).length)
+        n = max(3, round(L[-1] / step))
+        pts, i = [], 0
+        for k in range(n + 1):
+            s = L[-1] * k / n
+            while i < len(L) - 2 and L[i + 1] < s:
+                i += 1
+            pts.append(P[i].lerp(P[i + 1], (s - L[i]) / max(1e-6, L[i + 1] - L[i])))
+        m, K = len(pts), 6
+        rings, start = [], seed * 97.3 % 1000
+        for k, c in enumerate(pts):
+            a = pts[max(0, k - 1)]
+            b = pts[min(m - 1, k + 1)]
+            t = (b - a).normalized()
+            u = Vector(out(c) if callable(out) else (out or ((0, 0, 1) if abs(t.z) < 0.9 else (0, 1, 0))))
+            u = (u - t * u.dot(t)).normalized()
+            w = t.cross(u)
+            q = r * rnd.uniform(0.88, 1.14) * (1.0 if 0 < k < m - 1 else 0.62)
+            c = c + w * rnd.uniform(-amp, amp)
+            ring = []
+            for j in range(K):
+                f = 2 * math.pi * (j + 0.5) / K
+                v = self.bm.verts.new(c + u * math.cos(f) * q * flat + w * math.sin(f) * q)
+                v[self.al] = start + L[-1] * k / n - 1.5 * (1 - math.cos(f))
+                ring.append(v)
+            rings.append(ring)
+        faces = []
+        per = 2 * math.pi * r / K
+        for k in range(m - 1):
+            A, B = rings[k], rings[k + 1]
+            va, vb = L[-1] * k / n, L[-1] * (k + 1) / n
+            col = int(va / 110) * 400.0
+            for j in range(K):
+                q = (j + 1) % K
+                faces.append(self._face([A[j], A[q], B[q], B[j]], [(j * per + col, va), ((j + 1) * per + col, va), ((j + 1) * per + col, vb), (j * per + col, vb)]))
+        for ring, o in ((rings[0], -900), (rings[-1], -1200)):
+            faces.append(self._face(ring, [(r * math.cos(2 * math.pi * j / K) + o, r * math.sin(2 * math.pi * j / K)) for j in range(K)]))
+        return self._close(faces, zone, 0, None)
 
     def clamp(self, x, outline, width=8.0, thick=0.9, screw_at=0, zone=FAST, dirsign=1):
         """Червячный хомут: лента по контуру YZ и замок с винтом."""

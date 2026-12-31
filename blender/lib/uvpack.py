@@ -66,7 +66,7 @@ def _weights(o, tree, rnd):
                     free += 1
         vis = free / max(1, tot)
         side /= len(faces)
-        k = 0.42 if vis < 0.05 else (0.62 if vis < 0.18 else 1.0)
+        k = 0.30 if vis < 0.05 else (0.55 if vis < 0.18 else 1.0)
         if vis > 0.3 and side > 0.55:
             k *= 1.22
         us = [l[uv].uv for f in isl for l in f.loops]
@@ -82,7 +82,7 @@ def _weights(o, tree, rnd):
     return n
 
 
-def pack(objs, name, margin_px=7, res=2048):
+def pack(objs, name, margin_px=5, res=2048):
     rnd = random.Random(5)
     common = [o for o in objs if not o.name.startswith('stock_')]
     n = 0

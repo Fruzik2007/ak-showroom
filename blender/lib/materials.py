@@ -12,6 +12,10 @@ LOOK = {  # цвет, металличность, шероховатость: т
 }
 
 
+# сучки на досках: x, z, радиус в мм. Те же числа стоят в src/skins/glsl.ts (woodBase), цвет и рельеф должны совпадать
+KNOTS = ((-394, -44, 7.5), (-312, -36, 5.5), (-427, -104, 5.0), (188, -14, 5.0), (-150, -92, 4.5))
+
+
 class G:
     """Маленькая обёртка над node_tree."""
 
@@ -82,16 +86,47 @@ def _height(g, zone, relief):
         return g.math('ADD', g.math('MULTIPLY', g.math('MULTIPLY', a, b), 0.25), g.noise(pos, 180.0)), 0.0005
     if relief == R_CAST:
         return g.noise(pos, 520.0, 3.0, 0.6), 0.00022
-    if zone == WOOD:
-        a = g.noise(pos, 1.0, 5.0, 0.62, (26, 330, 330))
-        b = g.noise(pos, 1.0, 2.0, 0.5, (7, 60, 60), 3.0)
-        return g.math('ADD', g.math('MULTIPLY', a, 0.65), g.math('MULTIPLY', b, 0.35)), 0.00036
+    if zone == WOOD:  # грубая доска: тёсаные грани, следы рубанка, волокно, сучки
+        # у рукоятки волокно идёт вдоль неё (та же область и ось, что у along() в glsl.ts)
+        hand = g.math('MULTIPLY', g.math('MULTIPLY', g.math('GREATER_THAN', x, -0.190), g.math('LESS_THAN', x, -0.100)), g.math('LESS_THAN', z, -0.048))
+        ax = g.math('ADD', g.math('MULTIPLY', x, -0.375), g.math('MULTIPLY', z, -0.927))
+        az = g.math('ADD', g.math('MULTIPLY', x, 0.927), g.math('MULTIPLY', z, -0.375))
+        wx, wz = x, z
+        x = g.math('ADD', g.math('MULTIPLY', x, g.math('SUBTRACT', 1.0, hand)), g.math('MULTIPLY', ax, hand))
+        z = g.math('ADD', g.math('MULTIPLY', z, g.math('SUBTRACT', 1.0, hand)), g.math('MULTIPLY', az, hand))
+        cp = g.n('ShaderNodeCombineXYZ')
+        for i, v in enumerate((x, y, z)):
+            g.link(v, cp.inputs[i])
+        pos = cp.outputs[0]
+        big = g.noise(pos, 13.0, 4.0, 0.6, None, 9.0)
+        fib = g.noise(pos, 1.0, 5.0, 0.62, (12, 300, 300))
+        pore = g.noise(pos, 1.0, 2.0, 0.5, (22, 820, 820), 5.0)
+        hew = g.n('ShaderNodeTexVoronoi', feature='SMOOTH_F1')
+        cx = g.n('ShaderNodeCombineXYZ')
+        for i, (v, k) in enumerate(((x, 17.0), (y, 30.0), (z, 34.0))):
+            g.link(g.math('MULTIPLY', v, k), cx.inputs[i])
+        g.link(cx.outputs[0], hew.inputs['Vector'])
+        hew.inputs['Scale'].default_value = 1.0
+        chat = g.math('SINE', g.math('ADD', g.math('MULTIPLY', x, 760.0), g.math('MULTIPLY', big, 18.0)))
+        h = g.math('ADD', hew.outputs['Distance'], g.math('MULTIPLY', fib, 0.34))
+        h = g.math('SUBTRACT', h, g.math('MULTIPLY', g.math('MAXIMUM', g.math('SUBTRACT', pore, 0.58), 0.0), 1.1))
+        h = g.math('ADD', h, g.math('MULTIPLY', chat, 0.028))
+        for kx, kz, kr in KNOTS:            # годичные кольца вокруг сучка: доска пилена насквозь, сучок идёт поперёк
+            dx, dz = g.math('MULTIPLY', g.math('SUBTRACT', wx, kx * 0.001), 0.62), g.math('SUBTRACT', wz, kz * 0.001)
+            d = g.math('DIVIDE', g.math('SQRT', g.math('ADD', g.math('MULTIPLY', dx, dx), g.math('MULTIPLY', dz, dz))), kr * 0.001)
+            f = g.math('MAXIMUM', g.math('SUBTRACT', 1.0, g.math('MULTIPLY', d, 0.55)), 0.0)
+            h = g.math('ADD', h, g.math('MULTIPLY', g.math('MULTIPLY', f, 0.42), g.math('ADD', 0.55, g.math('MULTIPLY', g.math('SINE', g.math('MULTIPLY', d, 9.0)), 0.45))))
+        return h, 0.00115
     if zone in (PAINT, MAG):  # самодельная жесть: пологие вмятины от молотка
         a = g.noise(pos, 42.0, 1.5, 0.4, None, 5.0)
         b = g.noise(pos, 150.0, 2.0, 0.5)
         return g.math('ADD', g.math('MULTIPLY', a, 0.8), g.math('MULTIPLY', b, 0.2)), 0.00075
-    if zone == WELD:
-        return g.noise(pos, 420.0, 3.0, 0.6), 0.0003
+    if zone == WELD:  # чешуя вдоль валика, шаг около 2,6 мм, с дрожью руки
+        at = g.n('ShaderNodeAttribute', attribute_name='along')
+        s = g.math('ADD', g.math('DIVIDE', next(o for o in at.outputs if o.name in ('Fac', 'Factor')), 2.6), g.math('MULTIPLY', g.noise(pos, 210.0, 2.0, 0.5), 1.1))
+        t = g.math('SUBTRACT', g.math('MULTIPLY', g.math('FRACT', s), 2.0), 1.0)
+        sc = g.math('SUBTRACT', 1.0, g.math('MULTIPLY', t, t))
+        return g.math('ADD', g.math('MULTIPLY', sc, 0.8), g.math('MULTIPLY', g.noise(pos, 520.0, 3.0, 0.6), 0.3)), 0.00095
     if zone == RUBBER:
         return g.noise(pos, 300.0, 3.0, 0.6), 0.00016
     if zone in (BARREL, STEEL, FAST):

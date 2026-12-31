@@ -1,94 +1,22 @@
-"""Ствольная коробка, крышка, планка, целик, спуск, переводчик."""
+"""Ствольная коробка, крышка, планка, целик, спуск, переводчик, рукоятка.
+
+Коробка согнута из листа и обварена вручную. Швы здесь простые валики: чешуя запекается в карту нормалей.
+"""
 import math
+import random
 
 from mathutils import Matrix, Vector
 
-from lib.core import (BARREL, FAST, PAINT, POLY, R_CAST, R_CHECKER, RUBBER, STEEL, WELD, Part, circle, fillet, inset, rrect,
-                      slot, smooth)
+from lib.core import (BARREL, FAST, PAINT, RUBBER, STEEL, WOOD, Part, fillet, rrect, smooth)
+from lib.craft import cham, jag, resample, wrap
 
-HW = 17.0          # полуширина коробки
-X0, X1 = -205.0, 62.0
-ZB, ZT = -54.0, 6.0
-
-
-def u_profile():
-    o = [(-HW, ZT), (-HW, ZB, 4.5), (HW, ZB, 4.5), (HW, ZT)]
-    i = [(HW - 1.8, ZT), (HW - 1.8, ZB + 1.8, 3), (-HW + 1.8, ZB + 1.8, 3), (-HW + 1.8, ZT)]
-    return fillet(o + i, 0, 3)
+T, R = Matrix.Translation, Matrix.Rotation
+HW = 18.0          # полуширина коробки
+X0, X1 = -207.0, 67.0
 
 
-def build_receiver():
-    p = Part('receiver')
-
-    def body(q):
-        q.prism(u_profile(), X0, X1, plane='YZ', bevel=0)
-
-    cuts = [
-        lambda c: c.box(-60, 18, -14.6, 14.6, -70, -40, r=0, bevel=0),                       # окно магазина
-        lambda c: c.box(-116, -76, -4.5, 4.5, -70, -40, r=0, bevel=0),                       # щель спуска
-        lambda c: c.prism(fillet([(-82, -3, 3), (28, -3, 3), (28, 20), (-82, 20)], 0, 3), -30, -8, bevel=0),  # нижняя кромка окна выброса
-        lambda c: c.prism(slot(-150, -33, 26, 7), -30, 30, bevel=0),                         # облегчающие прорези
-        lambda c: c.prism(slot(-182, -33, 20, 7), -30, 30, bevel=0),
-    ]
-    p.solid(body, cuts, PAINT, bevel=0.45, segs=2)
-
-    # передний и задний вкладыши
-    p.box(33, 63.5, -15.4, 15.4, -51, 13, STEEL, bevel=1.0, dens=0.6)
-    p.box(X0 - 3, -190, -15.4, 15.4, -51, 8, STEEL, bevel=1.0, dens=0.6)
-    p.box(-186, 30, 11.6, 15.3, 1.5, 3.4, STEEL, bevel=0.3, r=0.3, dens=0.6)                  # направляющие рамы
-    p.box(-186, 30, -15.3, -11.6, -7.0, -5.0, STEEL, bevel=0.3, r=0.3, dens=0.6)
-
-    for s in (-1, 1):                                                                        # s=-1: правая сторона
-        y0, y1 = (HW - 0.4, HW + 1.0) if s > 0 else (-HW - 1.0, -HW + 0.4)
-        # штампованные рёбра жёсткости
-        p.prism(fillet([(-196, -14.5), (-90, -14.5), (-80, -10.5), (-196, -10.5)], 1.6, 3), y0, y1, PAINT, bevel=0.9, segs=3)
-        p.prism(fillet([(-64, -44), (22, -44), (22, -39.5), (-64, -39.5)], 2.0, 3), y0, y1, PAINT, bevel=0.9, segs=3)
-        # усиление над магазином
-        o = fillet([(-50, -34), (8, -34), (14, -28), (14, -17), (8, -11), (-50, -11), (-56, -17), (-56, -28)], 3, 3)
-        yy = (y0, y1 + 0.5) if s > 0 else (y0 - 0.5, y1)
-        p.prism(o, *yy, PAINT, holes=[inset(fillet([(-50, -34), (8, -34), (14, -28), (14, -17), (8, -11), (-50, -11), (-56, -17), (-56, -28)], 3, 3), 4.2)],
-                bevel=0.7, segs=2)
-        for x, z, r in ((54, -3, 3.4), (54, -44, 3.4), (40, -25, 3.4), (-198, 0, 3.2), (-198, -46, 3.2), (-70, -48, 2.6), (-70, -25, 2.8), (26, -48, 2.6)):
-            p.rivet((x, s * HW, z), (0, s, 0), r, 1.7)
-
-    # правая сторона: приваренная заплата с разнокалиберным крепежом
-    pl = fillet([(-134, -50), (-94, -50), (-91, -46), (-91, -24), (-97, -19), (-131, -20), (-138, -26), (-138, -46)], 1.2, 2)
-    p.prism(pl, -HW - 1.9, -HW + 0.2, STEEL, bevel=0.45)
-    p.weld([(-138.3, -HW - 0.7, -45), (-138.3, -HW - 0.7, -26), (-131, -HW - 0.7, -19.6), (-112, -HW - 0.7, -19.4)], 1.7, 3)
-    p.weld([(-90.6, -HW - 0.7, -30), (-90.6, -HW - 0.7, -46), (-94.5, -HW - 0.7, -50.2), (-116, -HW - 0.7, -50.2)], 1.6, 4)
-    p.screw((-131, -HW - 1.7, -43), (0, -1, 0), 3.6, 2.6, 'hex', roll=0.3, washer=5.2)
-    p.screw((-98.5, -HW - 1.7, -28), (0, -1, 0), 3.0, 1.9, 'slot', roll=0.9)
-
-    # левая сторона: две полосы и шов
-    p.prism(fillet([(-150, -52), (-92, -52), (-92, -40), (-150, -40)], 1.5, 2), HW - 0.2, HW + 1.8, STEEL, bevel=0.45)
-    p.weld([(-149, HW + 0.8, -39.6), (-93, HW + 0.8, -39.6)], 1.7, 5)
-    for x, k, r in ((-143, 'hex', 3.2), (-121, 'slot', 3.4), (-99, 'hex', 3.9)):
-        p.screw((x, HW + 1.6, -46.3), (0, 1, 0), r, 2.3, k, roll=x)
-
-    # швы на стыке с передним вкладышем
-    for s in (-1, 1):
-        p.weld([(X1 + 0.6, s * (HW - 0.6), -48), (X1 + 0.6, s * (HW - 0.6), 3)], 1.9, 7 + s)
-        p.weld([(X0 - 0.4, s * (HW - 0.8), -49), (X0 - 0.4, s * (HW - 0.8), -12)], 1.7, 17 + s)
-    p.weld([(X1 + 0.6, -HW + 3, ZB + 0.8), (X1 + 0.6, HW - 3, ZB + 0.8)], 1.8, 23)
-
-    # спусковая скоба: гнутая полоса
-    path = fillet([(-60, ZB - 0.6, 0), (-64, ZB - 1.5, 4), (-69, ZB - 24, 9), (-78, ZB - 35, 9), (-108, ZB - 35, 9), (-118, ZB - 25, 9), (-119.5, ZB - 1.5, 4), (-124, ZB - 0.6, 0)], 0, 5)
-    p.sweep([(x, 0, z) for x, z in path], 1.0, PAINT, prof=rrect(0, 0, 2.2, 14, 0.9, 2), up=(0, 0.0001, 1))
-    p.box(-140, -58, -8, 8, ZB - 1.9, ZB + 0.3, PAINT, bevel=0.6)
-    for x in (-134, -64):
-        p.rivet((x, 4.2, ZB - 1.8), (0, 0, -1), 2.2, 1.2)
-        p.rivet((x, -4.2, ZB - 1.8), (0, 0, -1), 2.2, 1.2)
-
-    # защёлка магазина и горловина
-    p.prism(fillet([(-63, ZB - 1), (-58, ZB - 1), (-57, ZB - 15), (-60, ZB - 27), (-65, ZB - 28), (-63, ZB - 14)], 1.4, 3), -5.5, 5.5, STEEL, bevel=0.8)
-    for s in (-1, 1):
-        p.box(-61, 19, s * 14.4, s * 16.6, ZB - 5, ZB + 1, PAINT, bevel=0.6, r=1.2)
-    p.box(17.5, 20, -16.6, 16.6, ZB - 5, ZB + 1, PAINT, bevel=0.6, r=0.6)
-    # антабка
-    ring = [(-207 + 7 * math.cos(a), 17.5 + 0.0, -30 + 10 * math.sin(a)) for a in [2 * math.pi * k / 20 for k in range(20)]]
-    p.sweep(ring, 1.5, STEEL, segs=7, closed=True)
-    p.box(-203, -193, HW - 0.3, HW + 2.2, -34, -26, STEEL, bevel=0.6)
-    p.props = dict(explode_dir=[0.0, 0.0, 0.0], explode_dist=0.0, explode_order=0)
+def props(p, d, dist, order):
+    p.props = dict(explode_dir=[float(v) for v in d], explode_dist=dist, explode_order=order)
     return p
 
 
@@ -106,161 +34,156 @@ def arch(hw, z0, z1, r, n=7):
     return pts
 
 
+def build_receiver():
+    p = Part('receiver')
+    o = fillet([(X0, -46, 8), (-130, -51, 14), (-65, -51, 3), (-59, -57, 7), (20, -57, 7), (26, -50, 4), (56, -49, 8), (X1, -38, 8), (X1, 9), (X0, 9)], 0, 4)
+    p.solid(lambda q: q.prism(o, -HW, HW, bevel=4.4, segs=4),
+            [lambda c: c.box(-192, 36, -15.4, 15.4, -9, 40, r=0, bevel=0),                                            # полость под раму
+             lambda c: c.prism(fillet([(-78, -3.5, 3), (31, -3.5, 3), (31, 30), (-78, 30)], 0, 3), -30, -10, bevel=0),   # окно выброса
+             lambda c: c.box(-116, -76, -4.5, 4.5, -70, -40, r=0, bevel=0),                                           # щель спуска
+             lambda c: c.box(-58, 15, -14.7, 14.7, -70, -4, r=0, bevel=0)], PAINT, bevel=0.5, segs=2, angle=50)       # горловина
+    # вкладыш ствола и направляющие рамы
+    p.box(33, 68, -15.6, 15.6, -34, 12, STEEL, bevel=1.2, dens=0.8)
+    for s in (-1, 1):
+        p.box(-186, 30, *sorted((s * 11.8, s * 15.6)), *((-7.0, -5.2) if s < 0 else (1.6, 3.4)), STEEL, bevel=0.3, segs=1, r=0.3, dens=0.5)
+    for s in (-1, 1):
+        out = (0, s, 0)
+        # усиление горловины: лист внахлёст, обваренный по краю
+        p.prism(jag([(-66, -53, 4), (24, -53, 4), (30, -40, 5), (30, -20, 5), (20, -11, 5), (-60, -11, 5), (-71, -22, 5), (-71, -42, 5)], 0.35, 22, 702 + s),
+                *sorted((s * (HW - 0.6), s * (HW + 2.2))), PAINT, bevel=1.0, segs=2)
+        # выбитое ребро жёсткости сзади
+        p.prism(fillet([(-196, -39), (-140, -41), (-136, -34), (-196, -31)], 2.6, 3), *sorted((s * (HW - 0.6), s * (HW + 1.3))), PAINT, bevel=1.2, segs=3)
+        yb = s * (HW + 1.2)
+        p.bead([(-71.4, yb, -42), (-71.4, yb, -22), (-60, yb, -10.8), (20, yb, -10.8), (30.4, yb, -20.5), (30.4, yb, -40)], 2.0, 703 + s, 0.3, out)
+        p.bead([(X1 + 0.3, s * 16.6, -38), (X1 + 0.3, s * 17.2, 6)], 2.3, 709 + s, 0.3, (0.7, s * 0.7, 0))
+        p.bead([(-57, s * (HW + 0.4), -56.2), (18, s * (HW + 0.4), -56.2)], 1.9, 713 + s, 0.3, (0, s * 0.8, -0.6))
+        for x, z, r in ((54, -8, 3.6), (54, -36, 3.6), (40, -22, 3.2), (-197, -8, 3.6), (-184, -25, 3.2), (-126, -44, 3.0), (-82, -44, 3.0)):
+            p.rivet((x, s * (HW - 0.1), z), out, r, 1.7, FAST, 9)
+        for x, z in ((-61, -46), (20, -46), (-20, -18)):
+            p.rivet((x, s * (HW + 2.0), z), out, 3.2, 1.7, FAST, 9)
+    # левый борт: заплата из полосы на трёх разных винтах
+    p.prism(jag([(-172, -27, 2), (-92, -25, 2), (-92, -10, 2), (-172, -11, 2)], 0.35, 20, 718), HW - 0.4, HW + 1.9, STEEL, bevel=0.7)
+    p.bead([(-171, HW + 1.0, -10.2), (-94, HW + 1.0, -9.4)], 1.8, 719, 0.3, (0, 1, 0.3))
+    for x, k, r in ((-163, 'hex', 3.6), (-132, 'slot', 3.8), (-101, 'hex', 4.2)):
+        p.screw((x, HW + 1.8, -18), (0, 1, 0), r, 2.3, k, roll=x)
+    # фланец горловины и полка скобы
+    p.prism(rrect(-20.5, 0, 89, 41, 2.4, 2), -60, -56.4, PAINT, plane='XY', holes=[rrect(-21.5, 0, 72.6, 29.4, 6, 3)], bevel=0.9)
+    p.box(-146, -58, -9, 9, -54.6, -50, PAINT, bevel=0.9, r=1)
+    # спусковая скоба: гнутая полоса. Она часть коробки, поэтому при нажатии на спуск стоит на месте
+    path = fillet([(-60, -53), (-65, -55, 5), (-68, -77, 11), (-80, -88, 11), (-108, -87, 11), (-119, -75, 10), (-121, -55, 5), (-127, -53)], 0, 4)
+    p.sweep([(x, 0, z) for x, z in path], 1.0, PAINT, prof=rrect(0, 0, 3.0, 14.5, 0.8, 2), up=(0, 0.0001, 1))
+    for x in (-138, -63):
+        for y in (-4.4, 4.4):
+            p.rivet((x, y, -54.4), (0, 0, -1), 2.3, 1.2, FAST, 8)
+    # защёлка магазина
+    p.prism(fillet([(-65, -56), (-59.5, -56), (-59, -70), (-62, -82), (-67, -83), (-65, -69)], 1.4, 3), -5.5, 5.5, STEEL, bevel=0.8)
+    return props(p, (0, 0, 0), 0.0, 0)
+
+
 def build_dust_cover():
+    """Крышка сидит плотно, но видно, что её выгибали молотком."""
     p = Part('dust_cover', pivot=(-196, 0, 6))
-    x0, x1 = -197.0, 63.0
-    ribs = [-176, -154, -132, -110, -88, -66, -44, -22, 0]
+    x0, x1 = -207.0, 68.0
+    ribs = (-172, -148, -124, -100)
+    xs = sorted({x0, -205, -201, -196, -190, -184, -60, -40, -10, 20, 44, 60, x1} | {c + d for c in ribs for d in (-7.5, -5, -2.6, 2.6, 5, 7.5)})
+    rows = []
+    for x in xs:
+        h = 1.5 * max(math.exp(-((x - c) / 4.8) ** 4) for c in ribs)
+        dent = -0.9 * math.exp(-((x + 30) / 26) ** 2)
+        k = 1 - 0.52 * smooth(-184, -207, x) ** 1.5
+        zt = 5 + (30.5 + h + dent) * k
+        o = arch(HW + 0.9 + h * 0.5, 2.0, zt, 13.5 * k)
+        i = arch(HW - 0.9 + h * 0.4, 2.0, zt - 1.8, 12.4 * k)
+        rows.append([(x, a, b) for a, b in o] + [(x, a, b) for a, b in reversed(i)])
+    m = T((0, 0, 6)) @ R(math.radians(0.7), 4, 'X') @ T((0, 0, -6))
+    # окно выброса с хвостом под рукоятку: на полном откате она уходит на 72 мм назад
+    port = fillet([(-78, -4), (30, -4), (30, 21.5, 4), (-54, 21.5, 5), (-60, 14, 4), (-78, 14, 4)], 0, 3)
+    p.solid(lambda q: q.loft(rows, caps=True, m=m), [lambda c: c.prism(port, -34, -6, bevel=0)], PAINT, bevel=0.45, segs=2, angle=50)
+    p.prism(arch(HW - 0.4, -4, 19.6, 8), -207.5, -203, PAINT, plane='YZ', bevel=0.9)
+    p.box(-210, -204, -5, 5, 5, 13, STEEL, bevel=1.2, r=2)
+    # отбойник гильз: уголок, приваренный за окном
+    p.prism(fillet([(-63, 17), (-55, 25), (-63, 27.5)], 1.0, 2), -HW - 5.0, -HW + 2, PAINT, bevel=0.7)
+    p.bead([(-64.5, -HW - 0.8, 17), (-64.5, -HW - 0.2, 27)], 1.6, 721, 0.2, (0, -1, 0.2))
+    return props(p, (-0.12, 1, 0), 0.135, 3)
 
-    def rib(x):
-        return max(math.exp(-((x - c) / 4.1) ** 4) for c in ribs)
-    xs = [x0]
-    for c in ribs:
-        xs += [c + d for d in (-5.6, -4.2, -2.9, 2.9, 4.2, 5.6)]
-    xs += [14, 26, 30, 32, 60, x1]
-    xs = sorted(set(xs))
 
-    def shell(q):
-        O, I = [], []
-        for x in xs:
-            h = 1.25 * rib(x) + 0.9 * smooth(27, 31, x)
-            tail = 1 - 0.35 * smooth(-186, -198, x) if x < -186 else 1
-            zt = 6 + (24.5 + h) * (1 if tail == 1 else tail)
-            o = arch(16.6 + h * 0.55, 4.6, zt, 11.5)
-            i = arch(15.4 + h * 0.4, 4.6, zt - 1.3, 10.6)
-            O.append([(x, a, b) for a, b in o] + [(x, a, b) for a, b in reversed(i)])
-        q.loft(O, caps=True)
-
-    port = fillet([(-60, 6.4, 0), (26, 6.4, 0), (26, 21), (-52, 21), (-58, 14.5), (-60, 14.5)], 2.6, 3)
-    slotp = [(-80, 0), (27, 0), (27, 12.5), (-80, 12.5)]
-    p.solid(shell, [lambda c: c.prism(port, -30, -6, bevel=0), lambda c: c.prism(fillet(slotp, 2.5, 3), -30, -6, bevel=0)],
-            PAINT, bevel=0.28, segs=1, angle=50)
-    # кнопка фиксации сзади
-    p.box(-203, -195.5, -5, 5, 10, 18, STEEL, bevel=1.0, r=2.2)
-    p.props = dict(explode_dir=[-0.12, 1.0, 0.0], explode_dist=0.135, explode_order=3)
-    return p
+def rail_bar(p, xa, xb, zone, seed=1, notch=11.5):
+    """Самодельный «ласточкин хвост»: брусок с пропилами от ножовки. Верх на высоте socket_sight."""
+    rnd = random.Random(seed)
+    prof = [(-10.4, 41.6), (-10.4, 39.8), (-7.6, 36.8), (7.6, 36.8), (10.4, 39.8), (10.4, 41.6), (8.9, 43.2), (-8.9, 43.2)]
+    cuts = []
+    x = xa + 8
+    while x < xb - 7:
+        w, sk, d = rnd.uniform(1.5, 2.6), rnd.uniform(-0.05, 0.05), rnd.uniform(39.8, 41.0)
+        cuts.append(lambda c, x=x, w=w, sk=sk, d=d: c.box(-w, w, -20, 20, d, 52, r=0, bevel=0, m=T((x, 0, 0)) @ R(sk, 4, 'Z')))
+        x += notch * rnd.uniform(0.85, 1.15)
+    p.solid(lambda q: q.prism(prof, xa, xb, plane='YZ', bevel=0), cuts, zone, bevel=0.5, segs=1)
 
 
 def build_rail():
     p = Part('rail', pivot=(-58, 0, 34))
-    # планка: трапеция с пазами
-    prof = [(-10.6, 41.5), (-10.6, 40), (-8.2, 37.4), (-8.2, 34.6), (8.2, 34.6), (8.2, 37.4), (10.6, 40), (10.6, 41.5), (8.8, 43.2), (-8.8, 43.2)]
-    xa, xb = -160, 56
-    cuts = []
-    x = xa + 9
-    while x < xb - 6:
-        cuts.append(lambda c, x=x: c.box(x - 2.7, x + 2.7, -20, 20, 40.2, 50, r=0, bevel=0))
-        x += 10.4
-    p.solid(lambda q: q.prism(fillet(prof, 0.0, 1), xa, xb, plane='YZ', bevel=0), cuts, PAINT, bevel=0.38, segs=1)
-    # гнутые хомуты-опоры поверх крышки
-    for x, foot, sd in ((-150, -8, 31), (47, -8, 32)):
-        o = [(-HW - 2.6, foot), (-HW - 2.6, 20, 11), (-9.5, 34.8, 2), (9.5, 34.8, 2), (HW + 2.6, 20, 11), (HW + 2.6, foot)]
-        i = [(HW + 0.5, foot), (HW + 0.5, 19.5, 10), (8.8, 32.4, 2), (-8.8, 32.4, 2), (-HW - 0.5, 19.5, 10), (-HW - 0.5, foot)]
-        p.prism(fillet(o + i, 0, 4), x - 6, x + 6, PAINT, plane='YZ', bevel=0.5)
-        for s in (-1, 1):
-            if x < 0 or s > 0:
-                p.screw((x, s * (HW + 2.4), -1), (0, s, 0), 3.4, 2.6, 'hex', roll=0.4 * s + x, washer=4.9)
-            else:
-                p.screw((x, s * (HW + 2.4), -1), (0, s, 0), 3.7, 2.0, 'slot', roll=0.7)
-            p.weld([(x - 5.5, s * 8.7, 35.2), (x + 5.5, s * 8.7, 35.2)], 1.5, sd + s)
-    p.props = dict(explode_dir=[0.0, 1.0, 0.0], explode_dist=0.215, explode_order=1)
-    return p
+    rail_bar(p, -122, 16, PAINT, 711, 11.8)
+    p.box(-124, 18, -9.6, 9.6, 31.5, 38, PAINT, bevel=0.9)
+    for s in (-1, 1):
+        for a, b, k in ((-122, -92, 0), (-66, -40, 1), (-12, 15, 2)):
+            p.bead([(a, s * 10.0, 34.9), (b, s * 10.0, 34.9)], 2.1, 722 + k + 4 * s, 0.3, (0, s * 0.6, 0.8))
+    return props(p, (0, 1, 0), 0.215, 1)
 
 
 def build_rear_sight():
+    """Целик: линия прицеливания без оптики идёт на высоте cam_ads, z = 51,6."""
     p = Part('rear_sight', pivot=(80, 0, 40))
-    o = fillet([(64, 9), (118, 9), (118, 28), (110, 36), (72, 38), (64, 33)], 2.2, 3)
-    p.prism(o, -13, 13, PAINT, bevel=1.4, segs=3)
-    # прицельная планка и щиток из уголка
-    p.prism(fillet([(66, 38.5), (112, 35.6), (112, 37.8), (68, 44)], 0.8, 2), -7, 7, STEEL, bevel=0.5)
-    leaf = fillet([(-11, 40), (11, 40), (11, 55.5, 2.2), (3.4, 55.5, 1.0), (2.2, 50.0, 0.9), (-2.2, 50.0, 0.9), (-3.4, 55.5, 1.0), (-11, 55.5, 2.2)], 0.6, 4)
-    p.prism(leaf, 65.5, 68.3, PAINT, plane='YZ', bevel=0.4)
-    p.box(80, 92, -9.6, 9.6, 37.5, 42.2, FAST, bevel=0.9, r=1.2)
-    p.screw((86, -9.2, 39.8), (0, -1, 0), 3.0, 2.6, 'socket')
-    p.screw((86, 9.2, 39.8), (0, 1, 0), 3.0, 2.6, 'socket')
-    p.weld([(66, -12.4, 35), (66, 12.4, 35)], 1.4, 41)
-    p.weld([(70, -13.2, 9.6), (114, -13.2, 9.6)], 1.7, 42)
-    p.weld([(70, 13.2, 9.6), (114, 13.2, 9.6)], 1.7, 43)
-    p.props = dict(explode_dir=[0.15, 1.0, 0.0], explode_dist=0.15, explode_order=2)
-    return p
+    o = fillet([(63, 5), (110, 5), (111, 22, 6), (104, 35, 8), (84, 38.5, 9), (63, 40.5)], 0, 4)
+    p.prism(o, -15.5, 15.5, PAINT, bevel=3.0, segs=3)
+    p.prism(fillet([(-9, 37), (9, 37), (9.4, 52.4, 1.4), (3.4, 52.4, 0.6), (0, 47.2), (-3.4, 52.4, 0.6), (-9.4, 52.4, 1.4)], 0, 2), 70, 73.2, STEEL, plane='YZ', bevel=0.5)
+    p.prism([(73, 39), (88, 37), (73, 46)], -1.8, 1.8, STEEL, bevel=0.4)
+    p.bead([(69.4, -8.6, 40.6), (69.4, 8.6, 40.6)], 1.7, 716, 0.2, (-0.6, 0, 0.8))
+    for s in (-1, 1):
+        p.rivet((78, s * 15.4, 22), (0, s, 0), 3.4, 1.8, FAST)
+        p.bead([(66, s * 15.4, 8), (107, s * 15.4, 8)], 2.0, 715 + 2 * s, 0.3, (0, s, 0.4))
+    return props(p, (0.15, 1, 0), 0.15, 2)
 
 
 def build_trigger():
     p = Part('trigger', pivot=(-94, 0, -47))
-    o = fillet([(-100, -45), (-88, -45), (-86.5, -54), (-85.5, -64), (-82.5, -73), (-80.5, -77.5, 1), (-83.6, -78.4, 1), (-88.5, -72), (-92.5, -62), (-95, -54)], 3.0, 4)
-    p.prism(o, -3.6, 3.6, STEEL, bevel=1.5, segs=3)
-    p.lathe([(-6, 0), (-6, 4), (6, 4), (6, 0)], STEEL, 14, rnd=0.6, m=Matrix.Translation((-94, 0, -47)) @ Matrix.Rotation(math.pi / 2, 4, 'Z'))
-    p.props = dict(explode_dir=[0.0, -1.0, 0.0], explode_dist=0.09, explode_order=6)
-    return p
+    o = fillet([(-101, -46), (-87, -46), (-86, -55), (-85.0, -64), (-81.5, -74), (-79.0, -78.5, 1), (-82.6, -80, 1), (-88.5, -73), (-93, -62), (-96, -54)], 2.5, 4)
+    p.prism(o, -3.6, 3.6, STEEL, bevel=1.3, segs=3)
+    p.lathe([(-6, 0), (-6, 4), (6, 4), (6, 0)], STEEL, 14, rnd=0.6, m=T((-94, 0, -47)) @ R(math.pi / 2, 4, 'Z'))
+    return props(p, (0, -1, 0), 0.09, 6)
 
 
 def build_selector():
-    p = Part('selector', pivot=(-160, -HW - 1.5, -4))
-    y1 = -HW - 0.7
-    # рычаг: гнутая пластина с загнутой полкой
-    o = fillet([(-167, -5, 6), (-160, 3.4, 6), (-150, 2.6, 5), (-98, -2.4, 2), (-90, -4.4, 2.5), (-90, -9.6, 2.5), (-99, -9.0, 3), (-150, -8.4, 5), (-160, -11.4, 6)], 0, 4)
-    p.prism(o, y1 - 1.9, y1, PAINT, bevel=0.5)
-    p.prism(fillet([(-99, -9.3), (-90.6, -9.6), (-90.6, -3.8), (-99, -2.4)], 1.4, 3), y1 - 7.6, y1 - 1.4, PAINT, bevel=0.8)
-    p.lathe([(0, 0), (0, 5.4), (2.0, 5.4, 0.5), (3.0, 4.2, 0.4), (3.0, 0)], STEEL, 20, m=Matrix.Translation((-160, y1 - 1.6, -4)) @ Matrix.Rotation(-math.pi / 2, 4, 'Z'))
-    p.box(-163.4, -156.6, y1 - 4.75, y1 - 4.3, -4.7, -3.3, STEEL, bevel=0.1, r=0.1)
-    p.props = dict(explode_dir=[0.0, 0.0, 1.0], explode_dist=0.10, explode_order=2)
-    return p
+    """Переводчик: стальная полоса, согнутая в тисках."""
+    y = -HW - 0.4
+    p = Part('selector', pivot=(-160, y, -4))
+    o = fillet([(-169, -5, 7), (-162, 3.5, 7), (-150, 1.5, 4), (-96, -1.6, 2.5), (-95, -8.8, 2.5), (-150, -8.0, 4), (-162, -13, 7)], 0, 4)
+    p.prism(o, y - 2.6, y, STEEL, bevel=0.6)
+    p.prism(fillet([(-104, -8.2), (-95.4, -8.8), (-96, -1.4), (-104, -1.0)], 1.4, 3), y - 9.5, y - 1, STEEL, bevel=1.0)
+    p.screw((-162, y - 2.2, -5), (0, -1, 0), 4.6, 2.6, 'slot', zone=FAST, roll=0.6)
+    return props(p, (0, 0, 1), 0.10, 2)
+
+
+TOP, BOT = Vector((-132, -55)), Vector((-168, -144))
+GA = (BOT - TOP).normalized()
+GF = Vector((-GA.y, GA.x))
+
+
+def grip_pos(s, a, b):
+    """s вдоль рукоятки, a вперёд-назад, b вбок."""
+    c = TOP + GA * s + GF * a
+    return (c.x, b, c.y)
 
 
 def build_grip():
-    """Рукоятка: полимер с насечкой, низ обмотан изолентой."""
+    """Рукоятка из того же дерева, середина обмотана лентой."""
     p = Part('grip', pivot=(-132, 0, -56))
-    top, bot = Vector((-133, -56)), Vector((-168, -143))
-    N = 24
-    rings = []
-    tape = []
-    ax = (bot - top).normalized()
-    fw = Vector((-ax.y, ax.x))
-    for i in range(N + 1):
-        t = i / N
-        c = top.lerp(bot, t)
-        wx = 50 - 8 * smooth(0, 0.35, t) + 7 * smooth(0.70, 1.0, t)
-        wy = 30 - 3.0 * smooth(0, 0.25, t) + 3.5 * math.sin(math.pi * min(1, max(0, (t - 0.15) / 0.75)))
-        front = sum(2.6 * math.exp(-((t - k) / 0.06) ** 2) for k in (0.22, 0.44, 0.66))
-        sec = []
-        for k in range(28):
-            a = 2 * math.pi * k / 28 + math.pi
-            e = 0.62
-            cx = math.copysign(abs(math.cos(a)) ** e, math.cos(a)) * wx / 2
-            cy = math.copysign(abs(math.sin(a)) ** e, math.sin(a)) * wy / 2
-            if cx > 0:
-                cx -= front * (cx / (wx / 2)) * 0.9
-            sec.append((cx, cy))
-        tilt = 0.0 if t > 0.12 else (0.12 - t) / 0.12
-        ring = []
-        for cx, cy in sec:
-            q = c + fw * cx + ax * (cx * -0.42 * tilt)
-            ring.append((q.x, cy, q.y))
-        rings.append(ring)
-    lo = int(N * 0.70)
-    p.loft(rings, POLY, tag=lambda i, q: (POLY, R_CHECKER if 4 <= i < lo else 0))
-    # пята
-    e = [Vector(v) for v in rings[-1]]
-    c = sum(e, Vector()) / len(e)
-    dn = Vector((ax.x, 0, ax.y))
-    for a, b, s0, s1 in ((0, 1.6, 1.03, 1.06), (1.6, 4.0, 1.06, 0.98)):
-        p.loft([[tuple(c + (v - c) * s0 + dn * a) for v in e], [tuple(c + (v - c) * s1 + dn * b) for v in e]], POLY, 0, caps=True)
-    p.screw(tuple(c + dn * 3.6), tuple(dn), 4.4, 2.2, 'slot', roll=0.5)
-    # изолента внахлёст
-    for j, t0 in enumerate((0.705, 0.775, 0.85)):
-        rr = []
-        for tt, g in ((0, 0.15), (0.008, 0.85), (0.04, 1.0), (0.075, 0.95), (0.083, 0.2)):
-            t = (t0 + tt) * N
-            i = min(N - 1, int(t))
-            f = t - i
-            A, B = rings[i], rings[i + 1]
-            cc = top.lerp(bot, t / N)
-            ring = []
-            for q in range(28):
-                v = Vector(A[q]).lerp(Vector(B[q]), f)
-                d = (v - Vector((cc.x, 0, cc.y)))
-                sk = 1.9 * math.sin(2 * math.pi * q / 28 + j * 2.1)
-                ring.append(tuple(v + d.normalized() * g + dn * sk))
-            rr.append(ring)
-        p.loft(rr, RUBBER, 3, caps=False)
-    p.props = dict(explode_dir=[-0.35, -1.0, 0.0], explode_dist=0.10, explode_order=5)
-    return p
+    ss = [-9, 0, 8, 20, 34, 48, 62, 76, 86, 92, 95, 96]
+    ww = [52, 50, 46, 42, 41, 42, 42, 43, 46, 47, 45, 41]
+    tt = [32, 32, 31, 30, 31, 32, 32.5, 32.5, 33.5, 34, 33, 29]
+
+    def sec(w, t):
+        return fillet(cham(w, t, 9), 5, 2)
+    p.loft([[grip_pos(s + (a * -0.42 if s < 4 else 0), a, b) for a, b in resample(sec(w, t), 40)] for s, w, t in zip(ss, ww, tt)], WOOD)
+    wrap(p, sec(42.4, 32.4), 22, 70, 17, RUBBER, 731, 0.8, 0.5, pos=grip_pos, skew=1.6)
+    p.screw(grip_pos(95.5, 0, 0), (GA.x, 0, GA.y), 5, 2.0, 'slot', roll=0.5, washer=8)
+    return props(p, (-0.35, -1, 0), 0.10, 5)

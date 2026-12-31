@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "assets": "node scripts/blender.mjs blender/build_all.py model bake export && node scripts/pack-assets.mjs && node scripts/check-assets.mjs",
     "check:assets": "node scripts/check-assets.mjs",
+    "check:fit": "node scripts/blender.mjs blender/check_fit.py",
+    "render": "node scripts/skinlab.mjs",
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {

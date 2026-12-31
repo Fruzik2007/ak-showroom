@@ -13,10 +13,11 @@ void main(){ vL=position; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vN=no
 export function createGlass(): GlassSet {
   // метка живёт на бесконечности: направление взгляда переводится в оси оружия, поэтому она всегда смотрит туда же, куда ствол
   const holo = new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, uniforms: { uInv: { value: new Matrix3() }, uCol: { value: new Color('#ff3a22') }, uOn: { value: 1 } }, vertexShader: VERT,
+    transparent: true, depthWrite: false, side: DoubleSide, uniforms: { uInv: { value: new Matrix3() }, uCol: { value: new Color('#ff2a00') }, uOn: { value: 1 } }, vertexShader: VERT,
     fragmentShader: /* glsl */ `varying vec3 vN,vW,vL; uniform mat3 uInv; uniform vec3 uCol; uniform float uOn;
-      void main(){ vec3 d=normalize(vW-cameraPosition); vec3 l=uInv*d; float f=pow(1.0-abs(dot(d,vN)),3.0); vec3 c=vec3(.010,.014,.016)+vec3(.30,.42,.50)*f*.30; float a=.10+f*.35;
-        if(l.x>0.0){ vec2 p=l.zy/l.x*1000.0; float r=length(p); float px=max(fwidth(r),.02); float ring=1.0-smoothstep(.55,.55+px*1.4,abs(r-14.0)); float dot_=1.0-smoothstep(1.0,1.0+px*1.4,r); vec2 q=abs(p); float t=step(min(q.x,q.y),.55)*step(12.0,r)*step(r,19.0); float m=max(max(ring,dot_),t); float g=exp(-abs(r-14.0)*.5)*.10+exp(-r*.35)*.18; c+=uCol*(m*5.5+g)*uOn; a=max(a,m*uOn); }
+      void main(){ vec3 d=normalize(vW-cameraPosition); vec3 l=uInv*d; float f=pow(1.0-abs(dot(d,vN)),3.0); vec3 c=vec3(.012,.080,.090)+vec3(.20,.46,.52)*f*.30; float a=.16+f*.35;
+        if(l.x>0.0){ vec2 p=l.zy/l.x*1000.0; float r=length(p); float px=max(fwidth(r),.02); // размеры в тысячных: кольцо 26, точка 2, четыре риски от 21 до 34
+          float ring=1.0-smoothstep(.75,.75+px*1.4,abs(r-26.0)); float dot_=1.0-smoothstep(2.0,2.0+px*1.4,r); vec2 q=abs(p); float t=(1.0-smoothstep(.75,.75+px*1.4,min(q.x,q.y)))*smoothstep(21.0-px,21.0,r)*(1.0-smoothstep(34.0,34.0+px,r)); float m=max(max(ring,dot_),t); float g=exp(-abs(r-26.0)*.45)*.09+exp(-r*.35)*.16; c+=uCol*(m*2.1+g)*uOn; a=max(a,m*uOn); }
         gl_FragColor=vec4(c,a); }`,
   });
   const ocular = new ShaderMaterial({

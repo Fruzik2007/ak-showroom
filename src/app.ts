@@ -327,11 +327,12 @@ export class App {
     this.audio.shot(kind, index);
     this.fx.flash(quiet, kind === 'brake');
     const soft = this.calm ? 0.35 : 1;
-    const k = (1 - (st.control - 58) * 0.008) * soft;
+    const ramp = 1 + KICK.ramp * Math.min(1, index / KICK.rampShots);
+    const k = (1 - (st.control - 58) * 0.008) * soft * ramp;
     this.back.kick(KICK.back.v * k);
     this.up.kick(KICK.up.v * k * (0.85 + Math.random() * 0.3));
     this.roll.kick(KICK.roll.v * k * (Math.random() < 0.5 ? -1 : 1));
-    if (!this.calm) this.camKick.kick(KICK.camera.v * (kind === 'brake' ? 1.2 : quiet ? 0.6 : 1));
+    if (!this.calm) this.camKick.kick(KICK.camera.v * ramp * (kind === 'brake' ? 1.2 : quiet ? 0.6 : 1));
     this.heat = Math.min(1, this.heat + FIRE_CFG.heatPerShot);
     w.body.updateWorldMatrix(true, true);
     w.body.getWorldQuaternion(this.q4);

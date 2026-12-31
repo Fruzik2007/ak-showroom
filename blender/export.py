@@ -25,7 +25,7 @@ def run(root):
         for p in me.polygons:
             p.material_index = 0
         me.materials.clear()
-        for a in ('zone', 'relief', 'material_index'):
+        for a in ('zone', 'relief', 'along', 'material_index'):
             if a in me.attributes:
                 me.attributes.remove(me.attributes[a])
     _export(list(bpy.data.collections['RIFLE'].objects), os.path.join(out, 'rifle.raw.glb'))

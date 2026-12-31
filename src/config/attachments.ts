@@ -9,7 +9,7 @@ export const SLOT_SOCKET: Record<Slot, string> = { sight: 'socket_sight', muzzle
 export const SLOT_HOST: Record<Slot, string> = { sight: 'rail', muzzle: 'muzzle_default', underbarrel: 'handguard', laser: 'handguard' };
 
 export const ATTACHMENTS: AttachmentDef[] = [
-  { id: 'att_sight_holo', slot: 'sight', name: 'Голограф', note: 'Метка не уходит при смещении глаза', from: [0, 0.22, 0], mods: { handling: -2, control: 1 } },
+  { id: 'att_sight_holo', slot: 'sight', name: 'Голограф', note: 'Короб из листа, батарейка и барашек', from: [0, 0.22, 0], mods: { handling: -2, control: 1 } },
   { id: 'att_sight_wire', slot: 'sight', name: 'Трубка и проволока', note: 'Водопроводная труба и терпение', from: [0, 0.22, 0], mods: { handling: -1 } },
   { id: 'att_sight_8x', slot: 'sight', name: 'Оптика 8x', note: 'Настоящее восьмикратное увеличение', from: [0, 0.24, 0], mods: { handling: -9, control: 2 } },
   { id: 'att_muzzle_brake', slot: 'muzzle', name: 'Дульный тормоз', note: 'Гасит подброс, но громче', from: [0.26, 0, 0], mods: { control: 14, noise: 8, handling: -2 } },
@@ -20,7 +20,7 @@ export const ATTACHMENTS: AttachmentDef[] = [
 ];
 
 export const STOCKS: { id: StockId; name: string; note: string; mods: AttachmentDef['mods'] }[] = [
-  { id: 'stock_wood', name: 'Орех', note: 'Тяжёлый, зато привычный', mods: {} },
+  { id: 'stock_wood', name: 'Доска', note: 'Вытесан топором, стянут железом', mods: {} },
   { id: 'stock_shovel', name: 'Лопата', note: 'Черенок, полотно и садовый шланг', mods: { control: -8, handling: 7 } },
   { id: 'stock_tactical', name: 'Композит', note: 'Щека, амортизатор, рычаг длины', mods: { control: 9, handling: 3 } },
 ];

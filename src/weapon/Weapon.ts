@@ -1,5 +1,5 @@
 /** Винтовка: детали, обвесы, взрыв-схема, анимация механики, X-Ray. Все состояния заданы числами, поэтому любой переход можно прервать. */
-import { Box3, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, Object3D, Vector3, type Intersection, type Material, type Raycaster } from 'three';
+import { Box3, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix3, Matrix4, Mesh, Object3D, Vector3, type Intersection, type Material, type Raycaster } from 'three';
 import { ATTACHMENTS, SLOT_HOST, SLOT_SOCKET, SLOTS, type Slot, type StockId } from '../config/attachments';
 import { MAG_SIZE } from '../config/stats';
 import type { Assets } from '../core/loader';
@@ -111,6 +111,8 @@ export class Weapon {
           gm.position.copy(c.position);
           gm.name = c.name;
           gm.renderOrder = 4;
+          // метка голографа считается в осях оружия, поэтому поворот нужен свежий на каждый кадр
+          if (c.name === 'glass_holo') gm.onBeforeRender = () => { (this.glass.holo.uniforms.uInv.value as Matrix3).setFromMatrix4(gm.matrixWorld).transpose(); };
           g.add(gm);
         } else {
           const p = new Object3D();

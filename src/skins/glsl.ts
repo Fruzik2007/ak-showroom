@@ -19,6 +19,15 @@ vec4 voro(vec3 p){
 }
 vec2 rot2(vec2 p,float a){ float c=cos(a),s=sin(a); return vec2(c*p.x-s*p.y,s*p.x+c*p.y); }
 float sat(float x){ return clamp(x,0.0,1.0); }
+// порог, при котором тексель поцарапан: 1 цел, ближе к 0 глубокая царапина
+float scratches(vec2 p){
+  // четыре слоя вдоль ствола (так винтовку кладут и задевают) и два слоя коротких поперечных
+  float o=1.0;
+  for(int L=0;L<6;L++){ float fl=float(L); bool along=L<4; vec2 sz=L<2?vec2(74.0,11.0):along?vec2(27.0,5.5):vec2(17.0,12.0); float an=along?(fl-1.5)*.13+.05:1.0+fl*.45; vec2 u=rot2(p,an)+fl*53.0; vec2 c=floor(u/sz), f=(fract(u/sz)-.5)*sz; vec3 h=h33(vec3(c,fl+2.0)), k=h33(vec3(c,fl+40.0));
+    if(h.x>(along?.46:.24)) continue; f.y-=(h.y-.5)*sz.y*.6; f=rot2(f,(h.z-.5)*(along?.16:.5)); f.y+=sin(f.x*.07+h.y*6.0)*.9; float len=sz.x*(.10+.34*k.x*k.x); float t=clamp(abs(f.x)/len,0.0,1.0); float d=abs(f.y)+max(0.0,abs(f.x)-len)*1.5; float wd=.22*k.y*(1.0-t);
+    float m=(1.0-smoothstep(wd*.3,wd+.80,d))*(1.0-.55*t); o=min(o,mix(1.0,.22+.74*k.z,m)); }
+  return o;
+}
 `;
 
 /** Узоры. q: позиция в мм, n: нормаль, mk: края, AO, впадины. Каждый узор меняет цвет, блеск, металл и рельеф. */
@@ -29,25 +38,50 @@ struct S { vec3 c; float r; float m; float e; float coat; vec3 tilt; };
 // плоскость, на которую смотрит грань
 vec2 dom(vec3 q, vec3 n){ vec3 a=abs(n); if(a.y>a.z&&a.y>a.x) return vec2(q.x,q.z+300.0); if(a.x>a.z) return vec2(q.z+600.0,q.y); return vec2(q.x*sign(n.z)+900.0*step(n.z,0.0),q.y); }
 
+// сучки: x, y, радиус в мм. Те же числа в blender/lib/materials.py (KNOTS), цвет и рельеф должны совпадать
+const vec3 KNOT[5]=vec3[5](vec3(-394,-44,7.5),vec3(-312,-36,5.5),vec3(-427,-104,5.0),vec3(188,-14,5.0),vec3(-150,-92,4.5));
+// у рукоятки волокно идёт вдоль неё, а не вдоль ствола
+vec3 along(vec3 q){ return q.x>-190.0&&q.x<-100.0&&q.y<-48.0?vec3(dot(q.xy,vec2(-.375,-.927)),dot(q.xy,vec2(.927,-.375)),q.z):q; }
 void woodBase(vec3 q, vec3 c, inout S s){
-  vec3 w=q+vec3(0,uSeed*13.0,0); w.yz+=(vec2(vn(w*vec3(.011,.03,.03)),vn(w*vec3(.012,.03,.03)+9.0))-.5)*26.0;
+  float kl=9.0, bend=0.0; for(int i=0;i<5;i++){ vec2 d=(q.xy-KNOT[i].xy)*vec2(.62,1.0); float l=length(d)/KNOT[i].z; if(l<kl) kl=l; bend+=d.y*exp(-l*l*.30)*.85; }
+  q=along(q); q.y-=bend; // волокна обтекают сучок
+  vec3 w=q+vec3(0,uSeed*13.0,0); w.yz+=(vec2(vn(w*vec3(.011,.03,.03)),vn(w*vec3(.012,.03,.03)+9.0))-.5)*22.0;
   float rings=fbm(w*vec3(.0045,.085,.085),3);
   float g=.5+.5*sin(rings*42.0+w.y*.12);
-  float fib=fbm(q*vec3(.035,1.1,1.1),3), pore=smoothstep(.60,.78,fbm(q*vec3(.05,1.9,1.9)+40.0,2));
-  float d=mix(rings*1.25-.12,g,.42);
-  s.c=c*mix(.38,1.55,sat(d))*mix(.80,1.16,fib); s.c=mix(s.c,s.c*vec3(1.12,.98,.80),g*.4);
-  s.c*=1.0-.45*pore; s.r+=(.5-fib)*.12+.12*pore;
+  float fib=fbm(q*vec3(.012,.60,.60),4), pore=smoothstep(.58,.74,fbm(q*vec3(.028,1.5,1.5)+40.0,2));
+  float d=mix(rings*1.25-.12,g,.30);
+  s.c=c*mix(.42,1.50,sat(d))*mix(.45,1.55,sat((fib-.5)*1.9+.5)); s.c=mix(s.c,s.c*vec3(1.10,.98,.84),g*.4);
+  s.c*=1.0-.55*pore; s.r+=(.5-fib)*.22+.12*pore;
+  float kr=.5+.5*sin(kl*13.0+rings*8.0); s.c*=mix(1.0,mix(.20,.62,kr),smoothstep(1.12,.82,kl)); s.c*=1.0-.45*smoothstep(.35,.0,abs(kl-1.05)); s.c*=1.0-.6*smoothstep(.22,.05,kl);
 }
 void metalBase(vec3 q, inout S s){ float a=fbm(q*vec3(.03,.5,.5),3), b=fbm(q*.045+5.0,3); s.r+=(a-.5)*.07+(b-.5)*.05; s.c*=.95+.10*b; }
 
+int gZ; // зона текселя: узор может вести себя по-разному на дереве, стволе и листе
 float relief(vec3 q, vec3 n);
 #if defined(P_CLASSIC)
+// старое железо: масло, бурая патина, ржавчина в щелях, голый металл на рёбрах. uC1 патина, uC2 масло, uC3 голая сталь
+vec3 ramp3(vec3 a, vec3 b, vec3 c, float t){ return t<.5?mix(a,b,sat(t*2.0)):mix(b,c,sat(t*2.0-1.0)); }
 void pat(vec3 q, vec3 n, vec3 mk, inout S s){
-  float a=fbm(Q(q)*.013+uSeed,4), b=fbm(Q(q)*vec3(.02,.35,.35),3);
-  s.c=mix(s.c,uC1,smoothstep(.42,.75,a)*.55); s.c=mix(s.c,uC2,smoothstep(.55,.8,1.0-a)*.6);
-  s.r+=(b-.5)*.10+(a-.5)*.08;
+  float big=fbm(Q(q)*.030+uSeed,4), mid=fbm(Q(q)*.13+2.0,5), fine=fbm(Q(q)*.80+4.0,3);
+  if(gZ==2){ // доска: грязь, потёртые рёбра, царапины вдоль волокна
+    woodBase(q,s.c,s); vec3 w=along(q); float gr=smoothstep(.45,.64,fbm(Q(q)*.014+9.0,4)); s.c*=mix(vec3(1),vec3(.40,.35,.32),gr*.75);
+    float e=smoothstep(.22,.70,mk.x*(.25+1.5*mid)), dg=smoothstep(.80,.86,vn(w*vec3(.035,1.1,1.1)+7.0))*smoothstep(.45,.6,big);
+    vec3 raw=mix(vec3(.150,.088,.050),vec3(.300,.200,.125),fine); s.c=mix(s.c,raw,max(e*.62,dg*.40)); s.r=mix(s.r+(mid-.5)*.3,.82,max(e,gr*.5)); s.c*=1.0-.55*mk.z; return; }
+  s.c*=.50+big;
+  if(gZ==6){ // цвета побежалости: у трубки по всей длине, у ствола ближе к дулу
+    float tube=step(10.8,q.y)*step(q.x,262.0); float t=mix((q.x-262.0)*.0056+(big-.5)*.8,(q.x-100.0)*.0066+(big-.5)*1.5,tube);
+    vec3 hot=t<.30?mix(s.c,vec3(.20,.12,.050),sat(t/.30)):t<.52?mix(vec3(.20,.12,.050),vec3(.17,.060,.070),(t-.30)/.22):t<.75?mix(vec3(.17,.060,.070),vec3(.055,.062,.16),(t-.52)/.23):mix(vec3(.055,.062,.16),vec3(.085,.085,.09),sat((t-.75)/.25));
+    vec3 cop=ramp3(vec3(.085,.048,.032),vec3(.215,.095,.050),vec3(.060,.045,.048),sat(t)); s.c=mix(hot,cop,tube)*(.75+.5*mid); }
+  float pt=smoothstep(.46,.62,fbm(Q(q)*vec3(.017,.034,.024)+11.0,4)), oil=smoothstep(.52,.63,fbm(Q(q)*vec3(.026,.052,.030)+17.0,4));
+  s.c=mix(s.c,uC1,pt*.55); s.c=mix(s.c,uC2,oil*.50); s.r+=(.5-oil)*.10;
+  float em=smoothstep(.26,.70,mk.x*(.25+1.45*mid));
+  float sc=smoothstep(.66,.40,scratches(dom(q,n)))*smoothstep(.38,.56,big);
+  float bare=max(em*.85,max(sc*.70,smoothstep(.745,.765,mid)*.8)); s.c=mix(s.c,uC3*mix(.62,1.25,mid),bare); s.r=mix(s.r+(mid-.5)*.30,.34,bare); s.m=mix(s.m,1.0,bare); s.coat*=1.0-bare;
+  float rm=smoothstep(.615,.700,big*.62+mid*.38+mk.z*.24)*(1.0-.65*em); float f=fine*.6+mid*.4;
+  vec3 rc=ramp3(vec3(.036,.015,.009),vec3(.118,.044,.017),vec3(.205,.086,.033),sat((f-.32)/.36)); s.c=mix(s.c,rc,rm); s.r=mix(s.r,.88,rm); s.m*=1.0-.95*rm; s.coat*=1.0-rm;
+  s.c*=1.0-.35*mk.z;
 }
-float relief(vec3 q, vec3 n){ return 0.0; }
+float relief(vec3 q, vec3 n){ if(gZ==2) return 0.0; float m=fbm(Q(q)*.13+2.0,5), b=fbm(Q(q)*.030+uSeed,4); return .14*smoothstep(.61,.72,b*.62+m*.38)*(.5+fbm(Q(q)*.8+4.0,2))-.10*smoothstep(.745,.765,m); }
 #elif defined(P_RUST)
 float cover(vec3 q){ float a=fbm(Q(q)*.016+uSeed,4), b=fbm(Q(q)*.10+3.0,4); return a*.62+b*.38; }
 void pat(vec3 q, vec3 n, vec3 mk, inout S s){

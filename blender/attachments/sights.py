@@ -3,8 +3,8 @@ import math
 
 from mathutils import Matrix, Vector
 
-from lib.core import (BARREL, EMIT, FAST, GLASS, PAINT, POLY, R_CAST, R_KNURL, R_TAPE, RUBBER, STEEL, WELD, Part, circle, fillet,
-                      inset, rrect, slot)
+from lib.core import (EMIT, FAST, GLASS, MAG, PAINT, POLY, R_TAPE, RUBBER, STEEL, Part, ccw, circle, fillet, inset, rrect)
+from lib.craft import ROT_Y, jag, spline, wing_nut, wrap
 
 
 def rail_clamp(p, x0, x1, bolts, zone=PAINT, top=6.0):
@@ -18,24 +18,59 @@ def rail_clamp(p, x0, x1, bolts, zone=PAINT, top=6.0):
 
 
 def build_holo():
+    """Самодельный голограф: стальная коробка с наклонным козырьком, линза в раме, батарейный отсек приварен к борту.
+
+    В атласе обвесов зона MAG занята синей изолентой, EMIT красным проводом: так они получают свой цвет без лишних материалов.
+    """
     p = Part('att_sight_holo')
-    rail_clamp(p, -34, 30, (-20, 16))
-    p.prism(fillet([(-36, 5), (30, 5), (30, 11, 2), (22, 14.5, 3), (-30, 14.5, 3), (-36, 11, 3)], 1, 3), -14.5, 14.5, PAINT, bevel=1.6, segs=3)
-    # корпус с окном
-    out = fillet([(-21, 11), (-23, 18, 3), (-23, 41, 7), (-16, 48, 6), (16, 48, 6), (23, 41, 7), (23, 18, 3), (21, 11)], 1, 4)
-    win = fillet([(-16.5, 15.5), (16.5, 15.5), (17.5, 38, 6), (13, 42.5, 5), (-13, 42.5, 5), (-17.5, 38, 6)], 3, 4)
-    p.prism(out, -4, 26, PAINT, plane='YZ', holes=[win], bevel=1.3, segs=3)
-    # защитный козырёк потолще
-    p.prism(inset(out, -2.0), 8, 20, PAINT, plane='YZ', holes=[inset(out, 1.0)], bevel=1.0, segs=2)
-    # отсек батареи и кнопки
-    p.lathe([(-15, 0), (-15, 8), (13, 8), (14, 6.4), (18, 6.4), (18, 0)], POLY, 24, rnd=0.9, m=Matrix.Translation((-24, 0, 15)) @ Matrix.Rotation(math.pi / 2, 4, 'Z'))
-    for y in (-6, 0, 6):
-        p.prism(rrect(y, 14, 4.4, 4.0, 1.2, 3), -37.4, -34, RUBBER, plane='YZ', bevel=0.6)
-    p.screw((17, -22.8, 26), (0, -1, 0), 3.0, 1.4, 'slot', roll=0.5)
-    p.screw((17, 22.8, 26), (0, 1, 0), 3.0, 1.4, 'slot', roll=1.2)
-    p.weld([(-3.6, -14, 14.2), (-3.6, 14, 14.2)], 1.3, 301)
+    # гнутый швеллер обхватывает планку, губки загнуты под «ласточкин хвост»
+    o = [(-15.0, -10.5), (-15.0, 2.0, 3.2), (-12, 5.2, 2.5), (12, 5.2, 2.5), (15.0, 2.0, 3.2), (15.0, -10.5), (11.6, -10.5), (11.6, 0.2, 1.0), (-11.6, 0.2, 1.0), (-11.6, -10.5)]
+    p.prism(fillet(o, 0, 3), -36, 36, PAINT, plane='YZ', bevel=0.9)
+    for s in (-1, 1):
+        p.prism(fillet([(s * 15.0, -10.8), (s * 15.0, -8.0), (s * 9.6, -7.0), (s * 9.6, -9.0)], 0.6, 2), -32, 32, PAINT, plane='YZ', bevel=0.5)
+    # поддон
+    p.box(-28, 34, -28.6, 28.6, 3.6, 8.4, PAINT, bevel=1.2, r=1.4)
+    # борта из листа: кривой край, болты, швы
+    for s in (-1, 1):
+        side = jag([(-27, 5, 3), (33, 5, 3), (37, 44, 4), (33, 52.6, 2), (-20, 57.6, 2), (-26, 46, 5)], 0.25, 26, 801 + s, 3)
+        p.prism(side, *sorted((s * 25.4, s * 28.8)), PAINT, bevel=1.0, segs=2)
+        for x, z in ((-16, 47), (25, 43), (-19, 14) if s > 0 else (-20, 36)):
+            p.screw((x, s * 28.6, z), (0, s, 0), 3.4, 2.2, 'hex', roll=x, washer=4.9)
+        p.bead([(-19, s * 28.4, 57.0), (32, s * 28.6, 52.2)], 1.9, 803 + s, 0.25, (0, s, 0.5))
+        p.bead([(-24, s * 28.6, 8.4), (30, s * 28.6, 8.4)], 1.9, 806 + s, 0.25, (0, s, -0.3))
+        p.bead([(-34, s * 13.4, 4.6), (-29, s * 13.4, 4.6), (-28.4, s * 24, 5.0)], 1.8, 809 + s, 0.2, (-0.5, 0, 0.8))
+    # наклонный козырёк, передний край отогнут вниз
+    hood = Matrix.Translation((7, 0, 56.0)) @ Matrix.Rotation(math.radians(5.4), 4, 'Y')
+    p.prism(jag([(-31, -30.4, 3), (32, -30.4, 4), (32, 30.4, 4), (-31, 30.4, 3)], 0.3, 26, 811), -1.5, 1.5, PAINT, plane='XY', bevel=0.8, segs=2, m=hood)
+    p.box(29.4, 32.0, -27, 27, -4.6, 0.6, PAINT, bevel=0.7, r=0.8, m=hood)
+    for y in (-20, 20):
+        p.rivet(hood @ Vector((3, y, 1.4)), hood.to_3x3() @ Vector((0, 0, 1)), 3.0, 1.5, FAST, 9)
+    # рама линзы
+    win = fillet([(-22.2, 12.0, 3), (-22.6, 45.4, 4), (22.4, 46.0, 4), (22.2, 12.0, 3)], 0, 3)
+    p.prism(rrect(0, 30.2, 52, 47, 3, 2), -2, 9, PAINT, plane='YZ', holes=[win], bevel=1.2, segs=2)
+    p.prism(inset(ccw(win), -1.6), 8.2, 10.4, STEEL, plane='YZ', holes=[inset(ccw(win), 0.5)], bevel=0.5, segs=1)
+    # излучатель ниже линии прицеливания
+    p.prism(fillet([(-30, 5), (-6, 5), (-6, 10), (-14, 13, 2), (-30, 13, 2)], 1, 2), -15, 15, STEEL, bevel=1.0)
+    p.lathe([(-14, 0), (-14, 3.0), (-9.5, 3.0), (-9, 2.2), (-9, 0)], EMIT, 14, center=(0, 11.2), rnd=0.5)
+    for y in (-10, 10):
+        p.screw((-24, y, 12.8), (0, 0, 1), 2.2, 1.2, 'slot', roll=y)
+    # батарейный отсек на правом борту
+    p.box(3, 33, -41, -28, 9.5, 24, STEEL, bevel=1.6, r=2.4, segs=3)
+    wrap(p, rrect(-34.4, 16.7, 14.6, 15.8, 2.6, 2), 17, 30, 12, MAG, 815, 0.6, n=32, skew=0.6)
+    p.screw((9, -40.8, 16.8), (0, -1, 0), 2.6, 1.3, 'slot', roll=9)
+    p.bead([(3.4, -29.2, 10), (3.4, -29.2, 23.4)], 1.5, 818, 0.2, (-0.6, -0.8, 0))
+    # провода от батареи к излучателю
+    p.sweep(spline([(4, -35, 19), (-6, -34, 19.5), (-18, -31.5, 17), (-30, -29.5, 13), (-33, -22, 9.5), (-27, -13, 9)], 6), 1.05, EMIT, segs=7)
+    p.sweep(spline([(4, -36, 13.5), (-5, -36.5, 11), (-17, -34, 9), (-31, -30, 9.2), (-35.5, -20, 7.4), (-28, -7, 8)], 6), 1.05, RUBBER, segs=7)
+    # барашек с болтом сквозь швеллер, ответная гайка слева
+    p.lathe([(-20, 0), (-20, 3.0), (20, 3.0), (20, 0)], FAST, 12, m=Matrix.Translation((-15, 0, -4.4)) @ ROT_Y)
+    p.lathe([(0, 3), (0, 9.0), (1.8, 9.0), (1.8, 3)], FAST, 20, rnd=0.4, rsegs=1, m=Matrix.Translation((-15, -15.0, -4.4)) @ ROT_Y)
+    wing_nut(p, (-15, -16.8, -4.4), roll=0.62, k=1.12, zone=STEEL)
+    p.screw((-15, 15.0, -4.4), (0, 1, 0), 5.0, 3.6, 'hex', roll=0.2, washer=7.6)
+    p.screw((22, -15.0, -4.0), (0, -1, 0), 3.8, 2.6, 'hex', roll=0.8, washer=5.6)
+    p.screw((22, 15.0, -4.0), (0, 1, 0), 3.8, 2.2, 'slot', roll=0.3, washer=5.6)
     g = Part('glass_holo')
-    g.prism(inset(win, 0.2), 10.0, 11.2, GLASS, plane='YZ', bevel=0.2, segs=1)
+    g.prism(inset(ccw(win), -0.6), 2.4, 3.8, GLASS, plane='YZ', bevel=0.3, segs=1)
     return p, [g], {'cam_ads': (-150, 0, 28.5), 'reticle': (10, 0, 28.5)}
 
 
@@ -50,7 +85,7 @@ def build_wire():
     p.lathe([(-27, 14.6), (31, 14.6), (31, 16.6), (-27, 16.6)], STEEL, 40, closed=True, center=(0, zc), rnd=0.5)
     p.lathe([(-28.5, 14.9), (-20, 14.9), (-20, 18.2), (-28.5, 18.2)], RUBBER, 36, closed=True, center=(0, zc), rnd=0.9, relief=R_TAPE)
     for s in (-1, 1):
-        p.weld([(-13, s * 5.6, 10.2), (13, s * 5.6, 10.2)], 1.7, 310 + s)
+        p.bead([(-13, s * 5.6, 10.2), (13, s * 5.6, 10.2)], 1.8, 310 + s, 0.2, (0, s, 0.4))
     # проволочное перекрестье, концы загнуты наружу
     w = 0.42
     for a in (0.0, math.pi / 2):

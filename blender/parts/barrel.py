@@ -1,144 +1,123 @@
-"""Ствол, газовый блок, газоотводная трубка, мушка, цевьё, дульная гайка."""
+"""Ствол, газовый блок, открытая газоотводная трубка, мушка, накладка, дульная муфта. Снаружи похоже, внутри условно."""
 import math
+import random
 
-from mathutils import Matrix, Vector
+from mathutils import Matrix
 
-from lib.core import (BARREL, FAST, PAINT, R_KNURL, R_TAPE, R_THREAD, RUBBER, STEEL, WOOD, Part, circle, fillet, rrect, slot, smooth)
+from lib.core import (BARREL, FAST, PAINT, R_THREAD, RUBBER, STEEL, WOOD, Part, ccw, fillet, inset, slot)
+from lib.craft import PI, away, facet, jag, lerp_table, ring, wrap
+from .receiver import props
+
+T, R = Matrix.Translation, Matrix.Rotation
 
 
 def build_barrel():
     p = Part('barrel', pivot=(62, 0, 0))
-    prof = [(58, 0), (58, 12.5), (74, 12.5, 1), (76, 10.4, 1), (250, 9.4), (252, 8.6), (296, 8.6), (300, 8.0), (386, 7.6), (418, 7.6), (419, 6.9), (444, 6.9), (445, 6.4),
-            (445, 4.2), (441, 3.7), (300, 3.7), (300, 0)]
-    p.lathe(prof, BARREL, 36, rnd=0.35, rsegs=1)
-    # резьба на дульном срезе
-    p.lathe([(420, 7.0), (442, 7.0)], BARREL, 40, relief=R_THREAD)
-    # самодельное утолщение: приваренная муфта
-    p.lathe([(318, 7.4), (318, 11.4), (344, 11.4), (344, 7.4)], STEEL, 32, rnd=0.9, relief=0)
-    for x in (317.6, 344.4):
-        ring = [(x, 8.9 * math.cos(a), 8.9 * math.sin(a)) for a in [2 * math.pi * k / 40 for k in range(41)]]
-        p.weld(ring, 1.8, int(x), pitch=2.5)
-    # шомпол
-    p.lathe([(150, 0), (150, 2.4), (408, 2.4), (409, 3.4), (419, 3.4), (420, 2.2), (420, 0)], STEEL, 12, center=(0, -13.4), rnd=0.5)
-    p.props = dict(explode_dir=[1.0, 0.0, 0.0], explode_dist=0.205, explode_order=4)
-    return p
+    p.lathe([(58, 0), (58, 15), (74, 15, 1), (76, 12.4, 1), (290, 11.6), (380, 11.0), (418, 10.6), (420, 7.0), (445, 6.9), (445, 4.4), (430, 4.0), (430, 0)], BARREL, 36, rnd=0.4, rsegs=1)
+    p.lathe([(421, 7.05), (443, 7.05)], BARREL, 36, relief=R_THREAD)
+    # приваренная муфта
+    p.lathe([(318, 10.8), (318, 14.6), (338, 14.6), (338, 10.8)], PAINT, 28, rnd=1.4)
+    p.bead(ring(317.4, 12.2), 2.0, 731, 0.2, away())
+    # пруток под стволом стянут с ним хомутом
+    p.lathe([(240, 0), (240, 3.0), (402, 3.0), (404, 4.0), (412, 4.0), (413, 2.8), (413, 0)], STEEL, 14, center=(0, -17.2), rnd=0.6)
+    o = fillet([(-11.9, 0, 11.9), (-11.9, 11.9, 11.9), (11.9, 11.9, 11.9), (11.9, 0, 11.9), (4.4, -20.6, 4.0), (-4.4, -20.6, 4.0)], 0, 5)
+    k = next(i for i in range(len(o)) if o[i][0] < -8 and o[i - 1][0] < -8 and abs(o[i][1] + 5) < 8)
+    p.clamp(356, o, 8.0, 0.9, screw_at=k, zone=FAST)
+    return props(p, (1, 0, 0), 0.205, 4)
 
 
 def build_gas_tube():
+    """Открытая трубка: лёгкая вмятина сбоку, цвета побежалости даёт скин."""
     p = Part('gas_tube', pivot=(100, 0, 23))
-    prof = [(96, 0), (96, 8.6), (112, 8.6), (113, 9.8), (244, 9.8), (245, 8.4), (262, 8.4), (262, 0)]
-    p.lathe(prof, BARREL, 28, center=(0, 23), rnd=0.6, dens=0.8)
-    p.props = dict(explode_dir=[0.72, 1.0, 0.0], explode_dist=0.155, explode_order=4)
-    return p
+    p.lathe([(100, 0), (100, 13.4), (112, 13.4, 1), (113, 11.8, 1), (150, 11.8), (170, 11.8), (190, 11.8), (258, 11.8), (258, 0)], BARREL, 32, center=(0, 22.5), rnd=0.8,
+            shape=lambda a, x, r: r - (1.1 * math.exp(-((a - 2.5) / 0.4) ** 2 - ((x - 170) / 16) ** 2) if 11 < r < 12.5 else 0))
+    p.bead(ring(113.4, 12.4, 0, 22.5), 1.7, 733, 0.2, away(0, 22.5))
+    return props(p, (0.72, 1, 0), 0.155, 4)
 
 
 def build_gas_block():
     p = Part('gas_block', pivot=(276, 0, 0))
-    o = fillet([(258, 14, 1), (258, 31, 5), (272, 32.5, 4), (286, 26, 4), (298, 9, 4), (299, -10, 5), (292, -13, 4), (270, -13, 4), (264, -9, 4), (266, 10, 5)], 0, 4)
-    p.prism(o, -8.2, 8.2, PAINT, bevel=2.2, segs=3)
-    p.lathe([(264, 8.6), (264, 13.2), (300, 13.2), (300, 8.6)], PAINT, 32, rnd=1.4)
-    p.lathe([(255, 8.2), (255, 12.2), (269, 12.2), (269, 0)], PAINT, 28, center=(0, 23), rnd=1.2)
-    p.lathe([(268, 0), (268, 6.2), (288, 6.2), (288, 0)], STEEL, 6, center=(0, 21.5), rnd=0.5)
-    p.lathe([(280, 2.4), (280, 5.2), (300, 5.2), (300, 2.4)], PAINT, 16, center=(0, -13.4), rnd=1.0)
-    for x in (270, 291):
-        p.lathe([(-14.6, 0), (-14.6, 2.3), (14.6, 2.3), (14.6, 0)], FAST, 12, rnd=0.5, m=Matrix.Translation((x, 0, -8.0)) @ Matrix.Rotation(math.pi / 2, 4, 'Z'))
+    o = fillet([(253, -21), (284, -21, 8), (292, -10, 8), (292, 9, 9), (284, 19, 8), (277, 34, 9), (253, 37)], 0, 4)
+    p.prism(o, -12.6, 12.6, PAINT, bevel=3.4, segs=3)
+    p.lathe([(256, 11), (256, 15.6), (296, 15.0), (296, 11)], PAINT, 32, rnd=1.6)
+    p.lathe([(274, 0), (274, 7.6), (286, 7.6), (287, 6.6), (287, 0)], FAST, 6, center=(0, 23.5), rnd=0.8)
+    p.bead(ring(296.4, 12.6), 2.0, 743, 0.2, away())
     for s in (-1, 1):
-        p.weld([(262, s * 7.6, 12.6), (274, s * 8.6, 13.4), (287, s * 7.4, 13.8)], 1.7, 51 + s)
-    p.props = dict(explode_dir=[1.0, 0.0, 0.0], explode_dist=0.265, explode_order=3)
-    return p
+        p.bead([(260, s * 12.8, 13.2), (289, s * 12.0, 12.6)], 2.1, 741 + s, 0.3, (0, s, 0.5))
+        p.rivet((266, s * 12.4, 25), (0, s, 0), 3.4, 1.8, FAST)
+        p.rivet((272, s * 14.8, -4), (0, s, 0), 3.4, 1.8, FAST)
+    return props(p, (1, 0, 0), 0.265, 3)
 
 
 def build_front_sight():
     p = Part('front_sight', pivot=(398, 0, 0))
-    p.lathe([(377, 7.2), (377, 12.4), (415, 12.4), (415, 7.2)], PAINT, 32, rnd=1.3)
-    o = fillet([(376, 8), (416, 8), (410, 22, 9), (407, 39, 3), (389, 39, 3), (386, 22, 9)], 1, 4)
-    p.prism(o, -6.6, 6.6, PAINT, holes=[circle(398, 25, 4.2, 18)], bevel=1.4, segs=3)
-    # щёки мушки: согнутая пластина
-    ears = [(-6.4, 36), (-12.0, 45, 5), (-10.0, 60.5, 1.1), (-7.0, 60.5, 1.1), (-8.4, 46, 4), (-4.6, 39.6, 2.5), (4.6, 39.6, 2.5), (8.4, 46, 4), (7.0, 60.5, 1.1), (10.0, 60.5, 1.1), (12.0, 45, 5), (6.4, 36)]
-    p.prism(fillet(ears, 0.4, 4), 387.5, 408.5, PAINT, plane='YZ', bevel=0.6)
-    # мушка: винт с гайкой
-    up = Matrix.Translation((398, 0, 38.5)) @ Matrix.Rotation(-math.pi / 2, 4, 'Y')
-    p.lathe([(0, 0), (0, 3.4), (4.0, 3.4), (4.0, 0)], FAST, 6, rnd=0.4, m=up)
-    p.lathe([(3.5, 1.5), (11.2, 1.25), (11.6, 1.0), (11.6, 0)], STEEL, 14, relief=0, m=up)
-    p.lathe([(394, 2.4), (394, 5.0), (412, 5.0), (412, 2.4)], PAINT, 16, center=(0, -13.4), rnd=0.9)
+    o = fillet([(373, -21.5, 6), (409, -21.5, 6), (414, -10, 6), (414, 10, 6), (405, 22, 9), (402.5, 41), (386, 42), (383, 22, 9), (373, 12, 6)], 0, 4)
+    p.prism(o, -8.6, 8.6, PAINT, bevel=2.6, segs=3)
+    p.lathe([(372, 10), (372, 15.2), (414, 15.2), (414, 10)], PAINT, 32, rnd=1.6)
+    ear = [(-12.6, 58.5, 1.6), (-9.0, 58.5, 1.4), (-8.6, 44, 4), (8.6, 44, 4), (9.0, 58.5, 1.4), (12.6, 58.5, 1.6), (13.4, 44, 6), (8, 38, 3), (-8, 38, 3), (-13.4, 44, 6)]
+    p.prism(fillet(ear, 0, 4), 385, 403, PAINT, plane='YZ', bevel=0.9)
+    # мушка: винт с гайкой, вершина на линии прицеливания (z = 51,6)
+    up = T((394, 0, 41)) @ R(-PI / 2, 4, 'Y')
+    p.lathe([(0, 0), (0, 3.8), (4.6, 3.8), (4.6, 1.5), (10.2, 1.4), (10.6, 1.0), (10.6, 0)], FAST, 12, rnd=0.3, rsegs=1, m=up)
     for s in (-1, 1):
-        p.weld([(380, s * 6.7, 11.6), (413, s * 6.7, 11.6)], 1.7, 61 + s)
-    # скрутка проволоки
-    for j, x in enumerate((416.9, 418.8)):
-        ring = [(x + 0.5 * math.sin(3 * a), 8.4 * math.cos(a), 8.4 * math.sin(a)) for a in [2 * math.pi * k / 28 for k in range(28)]]
-        p.sweep(ring, 0.95, STEEL, segs=6, closed=True)
-    tw = [(417.8 + 1.0 * math.cos(k * 1.1), -8.6 - 1.0 * math.sin(k * 1.1) - k * 0.12, -2 - k * 0.75) for k in range(13)]
-    p.sweep(tw, 0.85, STEEL, segs=6)
-    p.props = dict(explode_dir=[1.0, 0.0, 0.0], explode_dist=0.325, explode_order=2)
-    return p
+        p.bead([(376, s * 9.0, 13.2), (411, s * 9.0, 13.2)], 2.1, 745 + s, 0.3, (0, s, 0.5))
+        p.rivet((392, s * 8.4, 28), (0, s, 0), 3.0, 1.6, FAST)
+    return props(p, (1, 0, 0), 0.325, 2)
 
 
-def _wood_ring(x, zc, hz, hy, e, n=32, start=0.0):
-    r = []
-    for k in range(n):
-        a = 2 * math.pi * k / n + start
-        r.append((x, math.copysign(abs(math.cos(a)) ** e, math.cos(a)) * hy, zc + math.copysign(abs(math.sin(a)) ** e, math.sin(a)) * hz))
-    return r
+# накладка: x -> низ, полуширина
+HG = {67: (-23.0, 20.0), 84: (-27.0, 21.4), 112: (-30.4, 22.6), 150: (-31.6, 23.0), 200: (-31.2, 22.6), 230: (-28.6, 21.8), 248: (-24.5, 20.6)}
+
+
+def hg_sec(x):
+    zb, w = lerp_table(HG, x)
+    return [(-w + 8.5, zb), (w - 8.5, zb), (w, zb + 9.5), (w, 2.5), (w - 7.0, 13.5), (-w + 7.0, 13.5), (-w, 2.5), (-w, zb + 9.5)]
+
+
+def hg_hull(x):
+    """Сечение «дерево + трубка»: по нему идут скобы, хомут и лента."""
+    zb, w = lerp_table(HG, x)
+    r = [(w - 8.5, zb, 3), (w, zb + 9.5, 3), (w, 2.5, 3), (13.4, 15.5, 4), (12.2, 26, 7), (4, 35.0, 7)]
+    return fillet(r + [(-q[0], *q[1:]) for q in reversed(r)], 0, 3)
 
 
 def build_handguard():
+    """Массивная деревянная накладка: ствол и открытая трубка лежат в ней, как в ложе."""
     p = Part('handguard', pivot=(160, 0, 0))
+    rnd = random.Random(751)
+    xs = [67, 72, 84, 98, 112, 131, 150, 175, 200, 216, 230, 242, 248]
 
-    def lower(q):
-        xs = [68, 69, 71, 78, 92, 112, 135, 160, 185, 208, 226, 240, 247, 249, 250]
-        rings = []
+    def body(q):
+        rows = []
         for x in xs:
-            t = (x - 68) / 182
-            edge = min(x - 68, 250 - x)
-            k = 1 - 0.055 * (1 - smooth(0, 3, edge))
-            belly = math.sin(math.pi * min(1, t * 1.02)) ** 0.8
-            hy = (20.0 + 2.6 * belly) * k
-            zb = -24.5 - 6.0 * belly - 1.5 * t
-            zt = 7.6
-            rings.append(_wood_ring(x, (zb + zt) / 2, (zt - zb) / 2 * k, hy, 0.50, 36, -math.pi / 2 - math.pi / 36))
-        q.loft(rings, WOOD)
-    cuts = []
-    for i, x in enumerate((104, 138, 172, 206)):
-        cuts.append(lambda c, x=x: c.prism(slot(x, -8.5, 24, 6.6), -40, 40, bevel=0))
-    p.solid(lower, cuts, WOOD, bevel=0.8, segs=2, angle=40)
-
-    def upper(q):
-        xs = [114, 115, 117, 124, 140, 160, 180, 200, 222, 236, 240, 241.5, 242.5]
-        rings = []
-        for x in xs:
-            t = (x - 114) / 128.5
-            edge = min(x - 114, 242.5 - x)
-            k = 1 - 0.06 * (1 - smooth(0, 3, edge))
-            belly = math.sin(math.pi * t) ** 0.7
-            hy = (16.0 + 1.8 * belly) * k
-            zt = 35.5 + 2.6 * belly
-            zb = 8.7
-            rings.append(_wood_ring(x, (zb + zt) / 2, (zt - zb) / 2 * k, hy, 0.55, 32, -math.pi / 2 - math.pi / 32))
-        q.loft(rings, WOOD)
-    cuts = []
-    for x in (142, 177, 212):
-        cuts.append(lambda c, x=x: c.prism(slot(x, 23, 24, 6.0), -40, 40, bevel=0))
-    p.solid(upper, cuts, WOOD, bevel=0.8, segs=2, angle=40)
-    # внутренние экраны, чтобы прорези не смотрели в пустоту
-    p.tube(74, 246, 14.2, 12.8, BARREL, 24, rnd=0.2, dens=0.4)
-    # скобы
-    def band(x0, x1, zt, zb, hy, r):
-        p.prism(rrect(0, (zt + zb) / 2, hy * 2, zt - zb, r, 5), x0, x1, PAINT, plane='YZ', holes=[circle(0, 0, 9.0, 20)], bevel=1.0, segs=2)
-    band(62.5, 70, 9, -25, 20.5, 9)
-    band(247.5, 256.5, 9.2, -26, 20.8, 10)
-    p.prism(rrect(0, 23, 35, 29, 9, 5), 240.5, 247, PAINT, plane='YZ', holes=[circle(0, 23, 10.2, 20)], bevel=0.9)
-    p.prism(rrect(0, 22, 33, 28, 9, 5), 110.5, 116, PAINT, plane='YZ', holes=[circle(0, 23, 10.2, 20)], bevel=0.9)
-    # хомут, стягивающий обе половины
-    o = fillet([(-23.6, -20, 9), (-15, -32.6, 8), (15, -32.6, 8), (23.6, -20, 9), (22.8, 6, 8), (17.6, 32, 8), (9, 38.6, 7), (-9, 38.6, 7), (-17.6, 32, 8), (-22.8, 6, 8)], 0, 4)
-    p.clamp(189, o, 8.5, 0.9, screw_at=next(i for i in range(len(o)) if o[i][0] < -20 and abs(o[i][1] - 3) < 9 and o[i - 1][0] < -20), zone=FAST)
-    p.props = dict(explode_dir=[0.62, -1.0, 0.0], explode_dist=0.145, explode_order=5)
-    return p
+            j = [rnd.uniform(-0.45, 0.45) for _ in range(8)]
+            rows.append([(x, a, b) for a, b in facet([(a + j[i], b + j[-i]) for i, (a, b) in enumerate(hg_sec(x))])])
+        q.loft(rows, WOOD)
+    p.solid(body, [lambda c: c.lathe([(40, 0), (40, 12.6), (300, 12.6), (300, 0)], segs=28), lambda c: c.lathe([(40, 0), (40, 12.0), (300, 12.0), (300, 0)], segs=28, center=(0, 22.5)),
+                   lambda c: c.prism([(150, -40), (163, -28.4), (171, -40)], -30, -9, bevel=0, m=R(0.5, 4, 'X')),          # сколы на нижней кромке
+                   lambda c: c.prism([(208, 6), (199, 11.6), (190, 20), (212, 20)], -26, -17.4, bevel=0),
+                   lambda c: c.prism([(140, -13.4), (214, -11.2), (214, -10.7), (140, -12.2)], -30, -20.4, bevel=0)],         # трещина по волокну
+            WOOD, bevel=1.1, segs=2, angle=28)
+    for x0, x1 in ((64, 74), (242, 253)):
+        p.prism(inset(ccw(hg_hull((x0 + x1) / 2)), -1.5), x0, x1, PAINT, plane='YZ', bevel=1.4, segs=2)
+        for s in (-1, 1):
+            p.rivet(((x0 + x1) / 2, s * (hg_sec(x0)[2][0] + 1.6), -7), (0, s, 0), 2.8, 1.6, FAST)
+    wrap(p, hg_hull, 88, 134, 20, RUBBER, 752, 0.9, 0.5, skew=1.6)
+    h = inset(ccw(hg_hull(205)), -0.4)
+    k = next(i for i in range(len(h)) if h[i][0] < -19 and h[(i + 1) % len(h)][0] < -19 and abs(h[i][1] - h[(i + 1) % len(h)][1]) > 6)
+    p.clamp(205, h, 10, 1.2, screw_at=k, zone=FAST)
+    return props(p, (0.62, -1, 0), 0.145, 5)
 
 
 def build_muzzle():
+    """Толстая муфта с косым срезом: центр среза стоит в точке fx_muzzle. Только наружная оболочка."""
     p = Part('muzzle_default', pivot=(432, 0, 0))
-    hexs = lambda a, x, r: r * (1 / math.cos(((a + math.pi / 6) % (math.pi / 3)) - math.pi / 6)) if r > 9 else r
-    p.lathe([(420, 7.1), (420, 10.2), (433, 10.2), (433, 7.1)], PAINT, 48, rnd=0.7, shape=lambda a, x, r: min(hexs(a, x, r), 11.35) if r > 8 else r)
-    p.lathe([(433, 6.0), (433, 9.6), (451, 9.6), (451, 8.0, 0.4), (448.5, 5.6), (445, 5.2), (445, 6.0)], PAINT, 40, closed=True, rnd=0.7)
-    p.props = dict(explode_dir=[1.0, 0.0, 0.0], explode_dist=0.41, explode_order=1)
-    return p
+
+    def body(q):
+        q.lathe([(416, 7.2), (416, 13.6), (419, 14.8), (462, 14.8), (462, 8)], PAINT, 36, closed=True, rnd=0.6)
+    cut = lambda c: c.prism([(432.5, 20), (465, -11.7), (490, -11.7), (490, 30), (432.5, 30)], -30, 30, bevel=0)
+    slots = [lambda c, x=x: c.prism(slot(x, 0, 15, 4.4, math.radians(-46)), -30, 30, bevel=0) for x in (429, 438)]
+    p.solid(body, [cut] + slots, PAINT, bevel=0.9, segs=2, angle=40)
+    p.bead(ring(416.3, 12.6), 2.1, 755, 0.2, away())
+    p.screw((424, -14.6, 0), (0, -1, 0), 2.6, 1.8, 'slot', roll=0.4)
+    return props(p, (1, 0, 0), 0.41, 1)

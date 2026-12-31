@@ -1,63 +1,63 @@
 """Три приклада: деревянный, из черенка и полотна лопаты, композитный."""
 import math
+import random
 
 from mathutils import Matrix, Vector
 
 from lib.core import (BARREL, FAST, PAINT, POLY, R_CAST, R_CHECKER, R_CLOTH, R_TAPE, RUBBER, STEEL, WOOD, Part, circle, fillet, inset,
                       rrect, slot, smooth)
+from lib.craft import facet, jag, lerp_table, wrap
 
 XB = -205.0
+R = Matrix.Rotation
 
 
-def ell_ring(x, zc, hz, hy, e, n=32, tilt=0.0):
-    r = []
-    for k in range(n):
-        a = 2 * math.pi * (k + 0.5) / n - math.pi / 2
-        y = math.copysign(abs(math.cos(a)) ** e, math.cos(a)) * hy
-        z = math.copysign(abs(math.sin(a)) ** e, math.sin(a)) * hz
-        r.append((x + z * tilt, y, zc + z))
-    return r
+# полотно: x -> верх, низ, полутолщина, срез ребра
+ST = {-198: (5, -47, 15.8, 4), -226: (3, -46.5, 16.6, 5), -248: (-2, -45, 17.0, 6), -268: (-4.5, -45.5, 17.2, 7), -286: (-4.5, -50, 17.4, 7), -300: (-4, -60, 17.6, 7.5), -314: (-3.4, -77, 17.8, 8),
+      -328: (-3, -93, 17.8, 8), -346: (-3.2, -105, 17.8, 8), -372: (-4, -116, 17.8, 8), -410: (-6, -128, 17.6, 7.5), -446: (-8.5, -138, 17.2, 7)}
+
+
+def st_sec(x):
+    t, b, w, c = lerp_table(ST, x)
+    return [(-w + c * 0.8, b), (w - c * 0.8, b), (w, b + c), (w, t - c), (w - c * 0.8, t), (-w + c * 0.8, t), (-w, t - c), (-w, b + c)]
 
 
 def build_wood():
+    """Весло из грубой доски: шейка заходит в коробку, железные накладки держат её на болтах."""
     p = Part('stock_wood', pivot=(XB, 0, -24))
-    xs = [-204, -206, -210, -222, -238, -258, -282, -310, -340, -370, -400, -424, -436, -440.5, -442]
+    rnd = random.Random(771)
 
     def body(q):
-        rings = []
-        for x in xs:
-            t = (-204 - x) / 238
-            top = 1.5 - 9.0 * t - 3.0 * math.sin(math.pi * t) * (1 - t)
-            bot = -46 - 26 * smooth(0.0, 0.55, t) * t - 62 * smooth(0.10, 1.0, t) * t ** 0.75
-            neck = 1 - 0.17 * math.exp(-((t - 0.16) / 0.09) ** 2)
-            hz = (top - bot) / 2 * (neck if t < 0.35 else 1)
-            hy = 16.6 + 4.2 * smooth(0.1, 0.75, t)
-            e = 0.52 + 0.20 * math.exp(-((t - 0.2) / 0.16) ** 2) + 0.12 * smooth(0.4, 0.9, t)
-            edge = min(-204 - x, x + 442)
-            k = 1 - 0.05 * (1 - smooth(0, 3, edge))
-            rings.append(ell_ring(x, (top + bot) / 2, hz * k, hy * k, e, 40, tilt=0.05 * smooth(0.5, 1, t)))
-        q.loft(rings, WOOD)
-    p.solid(body, [lambda c: c.prism(slot(-392, -40, 40, 11, math.radians(90)), -40, 40, bevel=0)], WOOD, bevel=1.6, segs=3, angle=45)
-    # металлическая окантовка прорези под ремень
+        rows = []
+        for x in sorted(ST, reverse=True):
+            j = [rnd.uniform(-0.55, 0.55) for _ in range(8)]
+            rows.append([(x, a, b) for a, b in facet([(a + j[i] * 0.6, b + j[-i]) for i, (a, b) in enumerate(st_sec(x))])])
+        q.loft(rows, WOOD)
+    p.solid(body, [lambda c: c.prism([(-405, 0), (-396, -11.5), (-384, 0)], -30, -9, bevel=0, m=R(0.05, 4, 'X')),           # скол сверху
+                   lambda c: c.prism([(-372, -126), (-358, -103), (-350, -118)], -40, -12, bevel=0),                        # скол снизу
+                   lambda c: c.prism([(-312, 4), (-303, -7.6), (-296, 4)], 8.5, 30, bevel=0, m=R(-0.06, 4, 'X')),
+                   lambda c: c.prism([(-446, -62.5), (-376, -58.5), (-376, -58.1), (-446, -61.2)], -30, -14.2, bevel=0),      # трещины по волокну
+                   lambda c: c.prism([(-446, -92.0), (-392, -90.2), (-392, -89.8), (-446, -90.8)], 14.6, 30, bevel=0),
+                   lambda c: c.prism(slot(-398, -112, 26, 9, math.radians(96), 5), -40, 40, bevel=0)], WOOD, bevel=1.2, segs=2, angle=28)
     for s in (-1, 1):
-        a = slot(-392, -40, 46, 17, math.radians(90), 7)
-        y = s * 20.6
-        p.prism(a, y - 0.6, y + 0.6, FAST, holes=[slot(-392, -40, 39, 10, math.radians(90), 7)], bevel=0.45, segs=1)
-    # затыльник
-    hz, zc = 66.5, -70.5
-    out = [(y, z) for _, y, z in ell_ring(0, zc, hz, 21.6, 0.64, 40)]
-    p.prism(out, -447.5, -441.6, STEEL, plane='YZ', bevel=1.5, segs=3, m=Matrix.Translation((-444, 0, zc)) @ Matrix.Rotation(0.05, 4, 'Y') @ Matrix.Translation((444, 0, -zc)))
-    for z in (-30, -112):
-        p.screw((-447.4 + 0.05 * (z - zc), 0, z), (-1, 0, 0), 4.4, 1.5, 'slot', roll=0.3 + z)
-    # хвостовик коробки: полка с болтами
-    p.box(-243, -200, -8, 8, -4.5, 3.6, STEEL, bevel=1.1, r=2.0)
-    p.screw((-234, 0, 3.4), (0, 0, 1), 4.0, 2.2, 'hex', roll=0.2)
-    p.screw((-215, 0, 3.4), (0, 0, 1), 3.8, 1.7, 'slot', roll=1.1)
-    # трещина стянута двумя скобами и проволокой
-    for j, x in enumerate((-300, -315)):
-        for s in (-1, 1):
-            p.sweep([(x - 1, s * 17.2, -26), (x, s * 21.2, -27), (x + 1, s * 21.6, -40), (x, s * 21.2, -53), (x - 1, s * 17.0, -54)], 1.5, STEEL, segs=7)
-    # тканевая обмотка шейки
+        out = (0, s, 0)
+        # железо на шейке
+        p.prism(jag([(-204, -40, 2), (-246, -37, 8), (-254, -24, 8), (-246, -10, 8), (-204, -5, 2)], 0.3, 22, 772 + s), *sorted((s * 16.6, s * 19.4)), PAINT, bevel=0.9, segs=2)
+        p.screw((-217, s * 19.2, -23), out, 4.8, 3.0, 'hex', roll=0.4)
+        p.screw((-240, s * 19.2, -24), out, 4.4, 2.0, 'slot', roll=1.1)
+        # стяжка поперёк полотна
+        p.prism(jag([(-351, -13, 3), (-335, -13, 3), (-335, -88, 3), (-351, -95, 3)], 0.3, 22, 775 + s), *sorted((s * 17.0, s * 20.0)), PAINT, bevel=0.8, segs=2)
+        for z in (-21, -52, -82):
+            p.rivet((-343, s * 19.8, z), out, 3.4, 1.8, FAST, 9)
+    wrap(p, st_sec, -292, -256, 19, RUBBER, 777, 0.9, 0.42, skew=1.6)
+    # затыльник из полосы
+    p.prism(jag([(-453, -141, 4), (-445, -141, 2), (-441.5, -5, 2), (-449, -4, 4)], 0.3, 30, 778), -19.4, 19.4, PAINT, bevel=2.0, segs=3)
+    for z in (-30, -114):
+        p.screw((-450.6 - (z + 30) * -0.03, 0, z), (-1, 0, 0), 5, 2, 'slot', roll=z)
+    for s in (-1, 1):
+        p.prism(jag([(-449, -136, 2), (-424, -128, 6), (-421, -20, 6), (-446, -9, 2)], 0.4, 24, 780 + s), *sorted((s * 17.0, s * 19.4)), PAINT, bevel=0.9, segs=2)
+        for z in (-32, -74, -116):
+            p.screw((-433, s * 19.2, z), (0, s, 0), 3.8, 1.6, 'slot', roll=z * 0.7)
     p.props = dict(explode_dir=[-1.0, 0.0, 0.0], explode_dist=0.13, explode_order=3)
     return p
 
@@ -74,9 +74,9 @@ def build_shovel():
     p.lathe(pr, WOOD, 28, rnd=0.8, m=M)
     p.lathe([(-1, 15.6), (-1, 17.0), (30, 17.0), (30, 15.0)], PAINT, 28, rnd=0.6, m=M)
     ring = [M @ Vector((30.4, 16.4 * math.cos(a), 16.4 * math.sin(a))) for a in [2 * math.pi * k / 40 for k in range(41)]]
-    p.weld(ring, 1.5, 81)
+    p.bead(ring, 1.7, 81, 0.2, lambda c: c - M @ Vector((30, 0, 0)))
     ring = [M @ Vector((0.6, 17.2 * math.cos(a), 17.2 * math.sin(a))) for a in [2 * math.pi * k / 40 for k in range(41)]]
-    p.weld(ring, 1.9, 82)
+    p.bead(ring, 2.0, 82, 0.2, lambda c: c - M @ Vector((0, 0, 0)))
     p.screw(M @ Vector((16, 0, 0)) + Vector((0, -16.8, 0)), (0, -1, 0), 3.8, 3.0, 'hex', roll=0.4, washer=5.4)
     # обмотка тряпкой
     for j in range(6):
